@@ -1,4 +1,6 @@
 node_modules
 dist
 .env*
-/Message for the Leadership Summit*.mp4
+/*.mp4
+/*.mov
+/*.webm
