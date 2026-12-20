@@ -1,0 +1,75 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "visual",
+    "findings",
+    "behavior"
+  ],
+  "properties": {
+    "visual": {
+      "type": "string"
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "first",
+          "second",
+          "reason",
+          "question",
+          "confidence"
+        ],
+        "properties": {
+          "first": {
+            "type": "integer"
+          },
+          "second": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "confidence": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "behavior": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "start",
+          "end",
+          "change",
+          "note"
+        ],
+        "properties": {
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "change": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

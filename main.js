@@ -1,43 +1,84 @@
+import './hero.js'
+import {fingerprint,lookup,once} from './cache.js'
+import {playback} from './playback.js'
+import {currentKey,configureKey} from './settings.js'
+import {inspectAudio} from './signals.js'
+import {showReport} from './report.js'
+import {analyzeVideo} from './video-api.mjs'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-400.css'
-import {createIcons,Monitor,Sparkles,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack} from 'lucide'
-createIcons({icons:{Monitor,Sparkles,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack}})
+import {createIcons,Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack} from 'lucide'
+createIcons({icons:{Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack}})
 const $=s=>document.querySelector(s),v=$('video'),card=$('article'),ctx=$('#face canvas').getContext('2d'),wave=$('#rail canvas').getContext('2d'),tip=$('output')
-const {file,local,astra,drop,limit,desk,preview,step,start,face,stats,timeline,rail,play,selection,head,caption,repeat}=Object.fromEntries([...document.querySelectorAll('[id]')].map(e=>[e.id,e]))
-let cloud=false,source,d,events=[],active,stopAt,model,busy=false,cues=[],samples,rate,last=-1,epoch=0,poses=new Map()
+const {file,drop,desk,preview,step,start,face,stats,timeline,rail,play,selection,head,caption,repeat}=Object.fromEntries([...document.querySelectorAll('[id]')].map(e=>[e.id,e]))
+let cacheId, cached
+let metrics,source,d,events=[],active,stopAt,model,busy=false,cues=[],last=-1,epoch=0,poses=new Map()
 const fmt=t=>[Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')
 const message=t=>$('#privacy span').textContent=t
-local.onclick=()=>{
- cloud=false;local.classList.add('on');astra.classList.remove('on');limit.textContent=500
- message('Файлът се обработва локално на това устройство.')
-}
-astra.onclick=async()=>{
- if(!await fetch('/api/astra').then(r=>r.json()).catch(()=>false))return message('Липсва Astra ключ. Активен е локалният режим.')
- cloud=true;astra.classList.add('on');local.classList.remove('on');limit.textContent=14
- message('При анализ видеото се изпраща към Google Gemini за Astra.')
-}
 $('#pick').onclick=()=>file.click()
 file.onchange=()=>load(file.files[0])
-function drag(on){drop.classList.toggle('drag',on);$('h1').textContent=on?'Пусни файла за преглед':'Качи видео'}
+function drag(on){drop.classList.toggle('drag',on)}
 drop.ondragover=e=>{e.preventDefault();drag(true)}
 drop.ondragleave=e=>{if(!drop.contains(e.relatedTarget))drag(false)}
 drop.ondrop=e=>{e.preventDefault();drag(false);load(e.dataTransfer.files[0])}
+let demo
+$('#demo').onclick=async()=>{
+ $('#demo').disabled=true
+ try{
+   const {makeDemo,example}=await import('./demo.js')
+   const clip=await makeDemo()
+   if(!desk.hidden||source)return
+   demo=example
+   load(clip)
+ }catch{message('За демото използвай Chrome с H.264.')}
+ finally{$('#demo').disabled=false}
+}
 function load(f){
  if(!f)return
- if(f.size>+limit.textContent*1e6||!/\.(webm|mov|mp4)$/i.test(f.name))return message('Провери формата и размера на файла.')
+ if(f.size>5e9||!/\.(webm|mov|mp4)$/i.test(f.name))return message('Провери формата и размера на файла.')
  source=f
  v.onerror=()=>message('Браузърът не поддържа този видео кодек.')
- v.onloadeddata=()=>{
+ v.onloadeddata=async()=>{
  d=v.duration
+ // Записи от браузър (WebM) често нямат продължителност в метаданните.
+ if(!Number.isFinite(d))d=await import('./clip.js').then(m=>m.clipDuration(f)).catch(()=>NaN)
  if(!Number.isFinite(d)||!d)return message('Не е открита продължителност.')
- $('#upload').hidden=$('#modes').hidden=true;desk.hidden=false
- $('h2').textContent=f.name;$('#preview p').textContent=fmt(d)+' · '+(cloud?'Astra':'Локално')
+ $('#upload').hidden=true;desk.hidden=false
+ if(demo){
+   document.body.classList.add('simulation')
+   $('#options').hidden=true
+   $('#videoTitle').textContent='Подготовка на демонстрацията…'
+   start.hidden=true
+   start.click()
+   return
+ }
+ $('#options').hidden=false
+ $('#videoTitle').textContent=f.name
+ $('#preview p').textContent=fmt(d)+' · Видео API'
+ start.disabled=true
+ try{
+   cacheId=await fingerprint(f,step)
+   // По-старите отчети покриват само първите 30 секунди.
+   if(d>30)cacheId+=':full'
+   cached=await lookup(cacheId)
+   if(cached){
+     $('#options').hidden=true
+     start.textContent='Отвори запазения анализ'
+     step.textContent='От кеша · Без нова заявка и разход'
+   }else{
+     start.textContent='Анализирай през платения API'
+     step.textContent='Отчетът с репликите ще се запази в този браузър.'
+   }
+   start.disabled=false
+ }catch{step.textContent='Кешът е недостъпен. Разреши съхранение на данни за сайта.'}
  }
  v.src=URL.createObjectURL(f)
 }
 $('#reset').onclick=$('#back').onclick=()=>location.reload()
-function audio(buffer){
- samples=buffer.getChannelData(0);rate=buffer.sampleRate
+async function audio(buffer){
+ const samples=buffer.getChannelData(0),rate=buffer.sampleRate
+ metrics=await inspectAudio(buffer,$('#plot canvas'))
+ $('#baseline').textContent=metrics.median?'Медиана '+metrics.median+' Hz':'Без ясен тон'
  let quiet=null
  wave.fillStyle='#459d89'
  for(let i=0;i<1800;i++){
@@ -57,63 +98,121 @@ function audio(buffer){
  }
 }
 function pitch(t){
- if(!samples)return
- let stride=Math.round(rate/8000),hz=rate/stride,i=Math.floor(t*rate),best=.76,lag
- for(let l=Math.floor(hz/420);l<hz/70;l++){
- let a=0,b=0,c=0
- for(let k=0;k<240;k++){
- let x=samples[i+k*stride],y=samples[i+(k+l)*stride]
- a+=x*x;b+=y*y;c+=x*y
- }
- let score=c/Math.sqrt(a*b)
- if(a>.012&&score>best+.003){best=score;lag=l}
- }
- return lag?Math.round(hz/lag)+' Hz':'—'
+ const hz=metrics?.hz[Math.floor(t/metrics.interval)]
+ if(!hz)return '—'
+ const delta=metrics.median?Math.round((hz/metrics.median-1)*100):0
+ return hz+' Hz'+(delta?' · '+(delta>0?'+':'')+delta+'%':'')
 }
+function readSubtitles(file){
+ return new Promise((resolve,reject)=>{
+   const track=document.createElement('track')
+   const url=URL.createObjectURL(file)
+   function cleanup(){track.remove();URL.revokeObjectURL(url)}
+   track.onload=()=>{
+     resolve(Array.from(track.track.cues,c=>({start:c.startTime,end:c.endTime,text:c.text})))
+     cleanup()
+   }
+   track.onerror=()=>{cleanup();reject(Error('Провери файла със субтитри.'))}
+   track.src=url
+   v.append(track)
+   track.track.mode='hidden'
+ })
+}
+
+let FACEMESH_CONTOURS,FACEMESH_TESSELATION,FACEMESH_LEFT_EYE,FACEMESH_RIGHT_EYE
+let updateChart,updatePlayback,measured=false,faceInput
 start.onclick=async()=>{
+ if(!demo&&!cached&&!currentKey())return configureKey()
  start.disabled=true
- step.textContent='Измерване на звука…'
- let ac=new AudioContext()
- try{audio(await ac.decodeAudioData(await source.arrayBuffer()))}catch{step.textContent='Няма достъпен звук'}
- ac.close()
- if(cloud){
- step.textContent='Astra анализира видеото…'
- try{
- let data=await fetch('/api/astra',{method:'POST',headers:{'X-Replay':'1'},body:source}).then(r=>r.json())
- for(let e of data.events)if(e.start>=0&&e.end>e.start&&e.end<=d)events.push({...e,ai:true})
- cues=data.subtitles||[]
- }catch{cloud=false;alert('Astra е недостъпна. Продължаваме локално.')}
+ let decoded
+ if(!measured&&!demo){
+   step.textContent='Измерване на звука…'
+   try{
+     const {clipAudio}=await import('./clip.js')
+     decoded=await clipAudio(source,d)
+     if(decoded)await audio(decoded)
+   }catch{step.textContent='Няма достъпен звук'}
+   measured=true
  }
+   try{
+     let data=demo
+     if(!demo){
+     $('#clearCache').disabled=true
+     data=await once(cacheId,async()=>{
+     if(cached)throw Error('Кешът е изчистен. Зареди видеото отново.')
+     step.textContent='Изрязване на клипа…'
+     const {makeClip}=await import('./clip.js')
+     const body=await makeClip(source,v,d,step)
+     if(!currentKey())throw Error('Добави API ключ в настройките.')
+     step.textContent='GPT‑6.3 Astra анализира видеото… Не затваряй страницата.'
+     return analyzeVideo(await body.arrayBuffer(),currentKey(),new AbortController().signal)
+     })
+     if(data.cached){
+       $('#cost').hidden=false
+       $('#cost summary').textContent='Кеш · $0'
+       $('#cost section').textContent='Запазен на '+new Date(data.savedAt).toLocaleString('bg-BG')
+     }
+     }
+     cues=data.evidence.filter(e=>e.kind==='speech')
+     updateChart=showReport(data,events,metrics,fmt,d,e=>{observe(e);replay();v.scrollIntoView({block:'center'})})
+   }catch(error){
+     step.textContent=/^[А-Я]/.test(error.message)?error.message:'Неуспешен анализ. Провери връзката, формата и достъпа до Video API.'
+     start.disabled=false
+     return
+   }finally{$('#clearCache').disabled=false}
  step.textContent='Зареждане на лицевата мрежа…'
  try{
- model=new FaceMesh({locateFile:f=>'/mp/'+f})
+ const engine=$('#engine').contentWindow
+ if(!engine.FaceMesh)await new Promise((resolve,reject)=>{
+   $('#engine').addEventListener('load',resolve,{once:true})
+   setTimeout(reject,5000)
+ })
+ faceInput=engine.document.createElement('canvas')
+ const scale=Math.min(1,768/Math.max(v.videoWidth,v.videoHeight))
+ faceInput.width=Math.max(1,Math.round(v.videoWidth*scale))
+ faceInput.height=Math.max(1,Math.round(v.videoHeight*scale))
+ ;({FACEMESH_CONTOURS,FACEMESH_TESSELATION,FACEMESH_LEFT_EYE,FACEMESH_RIGHT_EYE}=engine)
+ model=new engine.FaceMesh({locateFile:f=>'/mp/'+f})
  model.setOptions({maxNumFaces:1,staticImageMode:true})
  await model.initialize()
- }catch{model=null}
- preview.hidden=$('#modes').hidden=true
+ }catch(error){console.warn(error.message);model=null}
+ overlay.width=960
+ overlay.height=Math.round(960*v.videoHeight/v.videoWidth)
+ $('#points').hidden=!model
+ preview.hidden=true
  for(let el of [face,stats,card,timeline,$('.tools')])el.hidden=false
- $('#filename').textContent=source.name+' · '+(cloud?'Astra':'Локално')
- document.body.className='studio';desk.classList.add('enter')
+ $('#filename').textContent=demo?'ДЕМО · Склад 04 · Симулация':source.name+' · '+'Видео API · '+fmt(d)
+ document.body.classList.add('studio');desk.classList.add('enter')
  for(let e of events)marker(e)
- observe(events[0]);tick()
+ updatePlayback=playback(events,metrics,true,d,observe,fmt)
+ if(model)$('#points').click()
+ observe(null)
+ tick()
+ if(demo)v.muted=true
+ v.play().catch(()=>{})
 }
 function marker(e){
  let m=document.createElement('button');m.className='marker'+(e.ai?' ai':'')
+ if(e.score>75)m.classList.add('flag')
  m.style.left=e.start/d*100+'%';m.title=fmt(e.start)+' '+e.text
  m.onclick=ev=>{ev.stopPropagation();observe(e);replay()}
  rail.append(m);e.node=m
 }
 function observe(e){
  active=e;repeat.disabled=!e;selection.hidden=!e
- $('#label').textContent=(e?.ai?'Astra • наблюдение':'Локално измерване')+(e?'   '+fmt(e.start):'')
- $('#label').style.color=e?.ai?'#1d9cff':''
- $('article p').textContent=e?.text||'Няма открити събития.'
+ $('#label').textContent=(e?.behavior?'Промяна в поведението · '+(e.change==null?'Без база':e.change+'/100'):e?.ai?(demo?'Демо • симулация':e.score==null?'Astra • момент':'Astra • '+e.score+'% индекс на подозрение'):'Локално измерване')+(e?'   '+fmt(e.start):'')
+ $('#label').style.color=e?.score>75?'#ff7180':e?.ai?'#1d9cff':''
+ $('article p').textContent=e?.text||'Пусни записа, за да проследиш репликите и сигналите.'
  if(e){selection.style.left=e.start/d*100+'%';selection.style.width=(e.end-e.start)/d*100+'%'}
  card.classList.remove('enter');void card.offsetWidth;card.classList.add('enter')
 }
 function replay(){stopAt=active.end+.45;v.currentTime=Math.max(0,active.start-.7);v.play()}
 repeat.onclick=replay
-play.onclick=()=>v.paused?v.play():v.pause()
+play.onclick=()=>{
+ if(!v.paused)return v.pause()
+ if(v.currentTime>=d)v.currentTime=0
+ v.play()
+}
 $('#restart').onclick=()=>{stopAt=null;v.currentTime=0;v.play()}
 const fraction=e=>Math.max(0,Math.min(1,(e.clientX-rail.getBoundingClientRect().left)/rail.clientWidth))
 function scrub(e){stopAt=null;v.currentTime=fraction(e)*d}
@@ -127,11 +226,11 @@ rail.onpointerleave=()=>tip.hidden=true
 $('#full').onclick=()=>{document.body.classList.add('show');document.documentElement.requestFullscreen?.().catch(()=>{})}
 document.onfullscreenchange=()=>{if(!document.fullscreenElement)document.body.classList.remove('show')}
 document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('show')}
-$('#sub').onchange=e=>{
- let tr=document.createElement('track');tr.src=URL.createObjectURL(e.target.files[0]);v.append(tr);tr.track.mode='hidden'
- tr.onload=()=>{cues=Array.from(tr.track.cues,c=>({start:c.startTime,end:c.endTime,text:c.text}));last=-1}
+$('#sub').onchange=async e=>{
+ if(!e.target.files.length)return
+ try{cues=await readSubtitles(e.target.files[0]);last=-1}catch(error){alert(error.message)}
 }
-const numbers=document.querySelectorAll('strong')
+const numbers=document.querySelectorAll('#stats strong')
 let eyeOpen=false,blinkTime=null
 function blink(p,t){
  if(!p||v.paused){eyeOpen=false;blinkTime=null;return}
@@ -145,10 +244,29 @@ function blink(p,t){
  eyeOpen=true;blinkTime=null
  }else if(eyeOpen&&ratio<.13){blinkTime=t;eyeOpen=false}
 }
+const overlay=$('#landmarks'), pen=overlay.getContext('2d')
+$('#points').onclick=()=>{
+ overlay.hidden=!overlay.hidden
+ $('#points').setAttribute('aria-pressed',String(!overlay.hidden))
+ if(!overlay.hidden)track()
+}
+function drawContour(p){
+ pen.clearRect(0,0,overlay.width,overlay.height)
+ if(!p||overlay.hidden)return
+ pen.strokeStyle='#43e6b0'
+ pen.lineWidth=1.5
+ pen.beginPath()
+ for(const [a,b] of FACEMESH_CONTOURS){
+   pen.moveTo(p[a].x*overlay.width,p[a].y*overlay.height)
+   pen.lineTo(p[b].x*overlay.width,p[b].y*overlay.height)
+ }
+ pen.stroke()
+}
 function mesh(p){
+ drawContour(p)
  ctx.clearRect(0,0,800,620)
  $('#missing').textContent=p?'':model?'Лице извън кадър':'Мрежата е недостъпна'
- numbers[2].textContent=p?'Активно':'—'
+ numbers[2].textContent=p?events.filter(e=>e.eye&&e.start<=v.currentTime).length:'—'
  if(!p)return
  let w=v.videoWidth,h=v.videoHeight,xs=p.map(a=>a.x*w),ys=p.map(a=>a.y*h)
  let scale=Math.min(660/(Math.max(...xs)-Math.min(...xs)),550/(Math.max(...ys)-Math.min(...ys)))
@@ -172,19 +290,25 @@ async function track(){
  if(poses.size>450)poses.delete(poses.keys().next().value)
  poses.set(key,p);blink(p,key/60);mesh(p)
  })
- try{await model.send({image:v})}catch{model=null;mesh()}finally{busy=false;if(id!==epoch)track()}
+ try{
+   faceInput.getContext('2d').drawImage(v,0,0,faceInput.width,faceInput.height)
+   await model.send({image:faceInput})
+ }catch(error){console.warn(error.message);model=null;mesh()}finally{busy=false;if(id!==epoch)track()}
 }
-v.onseeking=()=>{epoch++;blinkTime=null;eyeOpen=false;ctx.clearRect(0,0,800,620)}
+v.onseeking=()=>{drawContour();epoch++;blinkTime=null;eyeOpen=false;ctx.clearRect(0,0,800,620)}
 v.onseeked=()=>{last=-1}
 function tick(){
  requestAnimationFrame(tick)
  let t=v.currentTime
+ if(t>=d && !v.paused){v.pause();v.currentTime=d;stopAt=null;t=d}
  if(t===last)return
  if(stopAt&&t>=stopAt){v.pause();v.currentTime=Math.min(d,stopAt);stopAt=null;return}
- if(active&&last>=0&&last<active.start&&t>=active.start&&!v.seeking&&!matchMedia('(prefers-reduced-motion: reduce)').matches)active.node.animate([{boxShadow:'0 0 0 7px #43e6b066'},{boxShadow:'none'}],300)
+ if(active&&last>=0&&last<active.start&&t>=active.start&&!v.seeking&&!matchMedia('(prefers-reduced-motion: reduce)').matches)active.node?.animate([{boxShadow:'0 0 0 7px #43e6b066'},{boxShadow:'none'}],300)
  if(Math.floor(t*10)!==Math.floor(last*10))numbers[0].textContent=pitch(t)||'—'
+ updateChart?.(t)
+ updatePlayback(t,v.paused,stopAt!=null)
  last=t
- head.style.left=t/d*100+'%'
+ head.style.left=$('#plot i').style.left=t/d*100+'%'
  $('time').textContent=fmt(t)+'.'+String(Math.floor(t*100)%100).padStart(2,'0')
  $('#clock').textContent=fmt(t)+' / '+fmt(d)
  play.textContent=v.paused?'▶':'Ⅱ'
@@ -192,10 +316,24 @@ function tick(){
  numbers[1].textContent=pause?(pause.end-pause.start).toFixed(2)+' s':'—'
  let c=cues.find(c=>t>=c.start&&t<c.end)
  let chunks=c?.text.match(/.{1,54}(?:\s|$)|\S{1,54}/g)
- caption.textContent=chunks?.[Math.floor((t-c.start)/(c.end-c.start)*chunks.length)]||''
+ const cursor=c?(t-c.start)/(c.end-c.start)*chunks.length:0
+ const line=chunks?.[Math.floor(cursor)]??''
+ const words=line.trim().split(/\s+/)
+ const current=Math.floor((cursor%1)*words.length)
+ if(caption.dataset.line!==line||caption.dataset.word!==String(current)){
+   caption.dataset.line=line
+   caption.dataset.word=String(current)
+   caption.replaceChildren()
+   if(line)words.forEach((word,i)=>{
+     const span=document.createElement('span')
+     span.textContent=word
+     if(i===current)span.className='spoken'
+     caption.append(span,' ')
+   })
+ }
  if(model)track();else mesh()
 }
 v.onpause=v.onplay=()=>last=-1
 let toggle=document.createElement('button')
-toggle.textContent='Лицева мрежа';toggle.className='toggle';desk.append(toggle)
+toggle.textContent='Лицева мрежа и сигнали';toggle.className='toggle';desk.append(toggle)
 toggle.onclick=()=>desk.classList.toggle('expanded')
