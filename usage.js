@@ -1,3 +1,4 @@
+import {t,locale} from './i18n.js'
 // Standard service tier, 30 min cache, USD per million tokens.
 export function price(response){
  const u=response.usage
@@ -21,15 +22,15 @@ export function record(response,action){
  const rows=ledger.filter(r=>r.usage)
  const total=rows.reduce((s,r)=>s+r.usage.total,0)
  const usd=rows.reduce((s,r)=>s+r.usage.usd,0)
- panel.querySelector('summary').textContent=(rows.length?total.toLocaleString('bg-BG')+' токена · ≈ $'+usd.toFixed(4):'Няма данни')+(rows.length<ledger.length?' · частично':'')
+ panel.querySelector('summary').textContent=(rows.length?total.toLocaleString(locale)+t(' токена · ≈ $',' tokens · ≈ $')+usd.toFixed(4):t('Няма данни','No data'))+(rows.length<ledger.length?t(' · частично',' · partial'):'')
  const list=panel.querySelector('section')
  list.replaceChildren()
  for(const {action,usage:u} of ledger){
    const item=document.createElement('p')
-   item.textContent=action+' · '+(u?'≈ $'+u.usd.toFixed(5)+'\nВход '+u.input+' · кеш прочит '+u.cached+' · запис '+u.writes+'\nИзход '+u.output+' · от тях за разсъждение '+u.reasoning+' · търсения '+u.searches:'Липсва разбивка от API')
+   item.textContent=action+' · '+(u?'≈ $'+u.usd.toFixed(5)+t('\nВход ','\nInput ')+u.input+t(' · кеш прочит ',' · cache read ')+u.cached+t(' · запис ',' · write ')+u.writes+t('\nИзход ','\nOutput ')+u.output+t(' · от тях за разсъждение ',' · reasoning ')+u.reasoning+t(' · търсения ',' · searches ')+u.searches:t('Липсва разбивка от API','No breakdown from the API'))
    list.append(item)
  }
  const note=document.createElement('small')
- note.textContent='USD · Standard · кеш 30 мин. Оценка по получените отговори за тази страница. Фактурата може да се различава.'
+ note.textContent=t('USD · Standard · кеш 30 мин. Оценка по получените отговори за тази страница. Фактурата може да се различава.','USD · Standard · 30 min cache. Estimated from the responses received on this page. Your invoice may differ.')
  list.append(note)
 }

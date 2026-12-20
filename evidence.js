@@ -1,3 +1,4 @@
+import {t as tr} from './i18n.js'
 function series(id,field,duration,watch,fmt){
  const graph=document.querySelector('#'+id+'Graph')
  const readout=document.querySelector('#'+id+'Now')
@@ -47,7 +48,7 @@ function series(id,field,duration,watch,fmt){
      bars[last]?.classList.remove('now')
      bars[active]?.classList.add('now')
      last=active
-     readout.textContent=active<0?'—':items[active][field]==null?'Без оценка':label(items[active][field])
+     readout.textContent=active<0?'—':items[active][field]==null?tr('Без оценка','Not rated'):label(items[active][field])
      readout.title=items[active]?.text??''
    }
  }

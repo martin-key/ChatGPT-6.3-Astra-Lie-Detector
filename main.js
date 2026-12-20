@@ -1,3 +1,4 @@
+import {lang,locale,t as tr,fail,setLang,localize} from './i18n.js'
 import './hero.js'
 import {fingerprint,lookup,once} from './cache.js'
 import {playback} from './playback.js'
@@ -9,7 +10,16 @@ import {analyzeVideo} from './video-api.mjs'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-400.css'
 import {createIcons,Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack} from 'lucide'
+localize()
 createIcons({icons:{Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack}})
+const langButton=document.querySelector('#lang')
+langButton.textContent=lang==='en'?'БГ':'EN'
+langButton.lang=lang==='en'?'bg':'en'
+langButton.setAttribute('aria-label',lang==='en'?'Български':'English')
+langButton.onclick=()=>{
+ if(!document.querySelector('#desk').hidden&&!confirm(tr('Смяната на езика презарежда страницата и затваря видеото. Запазените анализи остават.','Switching the language reloads the page and closes the video. Saved analyses are kept.')))return
+ setLang(lang==='en'?'bg':'en')
+}
 const $=s=>document.querySelector(s),v=$('video'),card=$('article'),ctx=$('#face canvas').getContext('2d'),wave=$('#rail canvas').getContext('2d'),tip=$('output')
 const {file,drop,desk,preview,step,start,face,stats,timeline,rail,play,selection,head,caption,repeat}=Object.fromEntries([...document.querySelectorAll('[id]')].map(e=>[e.id,e]))
 let cacheId, cached
@@ -31,48 +41,50 @@ $('#demo').onclick=async()=>{
    if(!desk.hidden||source)return
    demo=example
    load(clip)
- }catch{message('За демото използвай Chrome с H.264.')}
+ }catch{message(tr('За демото използвай Chrome с H.264.','Use Chrome with H.264 for the demo.'))}
  finally{$('#demo').disabled=false}
 }
 function load(f){
  if(!f)return
- if(f.size>5e9||!/\.(webm|mov|mp4)$/i.test(f.name))return message('Провери формата и размера на файла.')
+ if(f.size>5e9||!/\.(webm|mov|mp4)$/i.test(f.name))return message(tr('Провери формата и размера на файла.','Check the file format and size.'))
  source=f
- v.onerror=()=>message('Браузърът не поддържа този видео кодек.')
+ v.onerror=()=>message(tr('Браузърът не поддържа този видео кодек.','The browser does not support this video codec.'))
  v.onloadeddata=async()=>{
  d=v.duration
  // Записи от браузър (WebM) често нямат продължителност в метаданните.
  if(!Number.isFinite(d))d=await import('./clip.js').then(m=>m.clipDuration(f)).catch(()=>NaN)
- if(!Number.isFinite(d)||!d)return message('Не е открита продължителност.')
+ if(!Number.isFinite(d)||!d)return message(tr('Не е открита продължителност.','Could not read the duration.'))
  $('#upload').hidden=true;desk.hidden=false
  if(demo){
    document.body.classList.add('simulation')
    $('#options').hidden=true
    $('#consent').hidden=true
-   $('#videoTitle').textContent='Подготовка на демонстрацията…'
+   $('#videoTitle').textContent=tr('Подготовка на демонстрацията…','Preparing the demo…')
    start.hidden=true
    start.click()
    return
  }
  $('#options').hidden=false
  $('#videoTitle').textContent=f.name
- $('#preview p').textContent=fmt(d)+' · Видео API'
+ $('#preview p').textContent=fmt(d)+' · '+tr('Видео API','Video API')
  start.disabled=true
  try{
    cacheId=await fingerprint(f,step)
    // По-старите отчети покриват само първите 30 секунди.
    if(d>30)cacheId+=':full'
+   // Отчетите на английски се пазят отделно.
+   if(lang==='en')cacheId+=':en'
    cached=await lookup(cacheId)
    if(cached){
      $('#options').hidden=true
-     start.textContent='Отвори запазения анализ'
-     step.textContent='От кеша · Без нова заявка и разход'
+     start.textContent=tr('Отвори запазения анализ','Open the saved analysis')
+     step.textContent=tr('От кеша · Без нова заявка и разход','From the cache · No new request or cost')
    }else{
-     start.textContent='Анализирай през платения API'
-     step.textContent='Отчетът с репликите ще се запази в този браузър.'
+     start.textContent=tr('Анализирай през платения API','Analyze with the paid API')
+     step.textContent=tr('Отчетът с репликите ще се запази в този браузър.','The report will be saved in this browser.')
    }
    start.disabled=false
- }catch{step.textContent='Кешът е недостъпен. Разреши съхранение на данни за сайта.'}
+ }catch{step.textContent=tr('Кешът е недостъпен. Разреши съхранение на данни за сайта.','The cache is unavailable. Allow this site to store data.')}
  }
  v.src=URL.createObjectURL(f)
 }
@@ -80,7 +92,7 @@ $('#reset').onclick=$('#back').onclick=()=>location.reload()
 async function audio(buffer){
  const samples=buffer.getChannelData(0),rate=buffer.sampleRate
  metrics=await inspectAudio(buffer,$('#plot canvas'))
- $('#baseline').textContent=metrics.median?'Медиана '+metrics.median+' Hz':'Без ясен тон'
+ $('#baseline').textContent=metrics.median?tr('Медиана ','Median ')+metrics.median+' Hz':tr('Без ясен тон','No clear pitch')
  let quiet=null
  wave.fillStyle='#459d89'
  for(let i=0;i<1800;i++){
@@ -94,15 +106,22 @@ async function audio(buffer){
  for(let j=0;j<n;j++)sum+=(samples[Math.floor(t*rate)+j]||0)**2
  if(sum/n<.00005)quiet??=t
  else{
- if(quiet>.05&&t-quiet>=.35)events.push({start:quiet,end:t,text:'Пауза в звука от '+(t-quiet).toFixed(2)+' сек.',pause:true})
+ if(quiet>.05&&t-quiet>=.35)events.push({start:quiet,end:t,text:lang==='en'?'Audio pause of '+(t-quiet).toFixed(2)+' s.':'Пауза в звука от '+(t-quiet).toFixed(2)+' сек.',pause:true})
  quiet=null
  }
  }
 }
+// Медиана на гласа за последните 1,5 секунди, закръглена, за да не трепти показанието.
+// Кратките паузи между думите не го нулират.
 function pitch(t){
- const hz=metrics?.hz[Math.floor(t/metrics.interval)]
- if(!hz)return '—'
- const delta=metrics.median?Math.round((hz/metrics.median-1)*100):0
+ if(!metrics)return '—'
+ const at=Math.floor(t/metrics.interval),span=Math.round(1.5/metrics.interval)
+ let voiced=metrics.hz.slice(Math.max(0,at-span+1),at+1).filter(Boolean)
+ if(voiced.length<3)voiced=metrics.hz.slice(Math.max(0,at-span*2+1),at+1).filter(Boolean)
+ if(voiced.length<3)return '—'
+ voiced.sort((a,b)=>a-b)
+ const hz=Math.round(voiced[voiced.length>>1]/10)*10
+ const delta=metrics.median?Math.round((hz/metrics.median-1)*10)*10:0
  return hz+' Hz'+(delta?' · '+(delta>0?'+':'')+delta+'%':'')
 }
 function readSubtitles(file){
@@ -114,7 +133,7 @@ function readSubtitles(file){
      resolve(Array.from(track.track.cues,c=>({start:c.startTime,end:c.endTime,text:c.text})))
      cleanup()
    }
-   track.onerror=()=>{cleanup();reject(Error('Провери файла със субтитри.'))}
+   track.onerror=()=>{cleanup();reject(fail('Провери файла със субтитри.','Check the subtitle file.'))}
    track.src=url
    v.append(track)
    track.track.mode='hidden'
@@ -172,9 +191,9 @@ function addSegments(nextMoments,nextChanges){
  last=-1
 }
 function onProgress(p){
- if(p.phase==='upload')return working('Изпращане към OpenAI',(p.bytes/1e6).toFixed(1)+' MB')
+ if(p.phase==='upload')return working(tr('Изпращане към OpenAI','Sending to OpenAI'),(p.bytes/1e6).toFixed(1)+' MB')
  if(p.phase==='watch'){
-   working('Astra гледа видеото','Сегментите ще се появят тук, щом започнат да пристигат. Не затваряй страницата.')
+   working(tr('Astra гледа видеото','Astra is watching the video'),tr('Сегментите ще се появят тук, щом започнат да пристигат. Не затваряй страницата.','Segments will appear here as they arrive. Keep this page open.'))
    $('label[for=sub]').hidden=true
    addSegments([],[])
    studio??=openStudio()
@@ -183,12 +202,12 @@ function onProgress(p){
  if(p.evidence.length<moments.length||p.behavior.length<changes.length)clearSegments()
  addSegments(toMoments(p.evidence.slice(moments.length)),toChanges(p.behavior.slice(changes.length)))
  const reached=list=>Math.min(1,(list.at(-1)?.end??0)/d)
- if(changes.length)working('Astra описва поведението','до '+fmt(reached(changes)*d)+' от '+fmt(d),.75+.2*reached(changes))
- else working('Astra оценява репликите',moments.length?moments.length+' сегмента · до '+fmt(reached(moments)*d)+' от '+fmt(d):'Първият сегмент пристига…',.75*reached(moments))
+ if(changes.length)working(tr('Astra описва поведението','Astra is describing behaviour'),tr('до ','up to ')+fmt(reached(changes)*d)+tr(' от ',' of ')+fmt(d),.75+.2*reached(changes))
+ else working(tr('Astra оценява репликите','Astra is rating the lines'),moments.length?moments.length+tr(' сегмента · до ',' segments · up to ')+fmt(reached(moments)*d)+tr(' от ',' of ')+fmt(d):tr('Първият сегмент пристига…','The first segment is on its way…'),.75*reached(moments))
 }
 start.onclick=async()=>{
  if(!demo&&!agree.checked){
-   step.textContent='Приеми условията за ползване, за да продължиш.'
+   step.textContent=tr('Приеми условията за ползване, за да продължиш.','Accept the terms of use to continue.')
    return agree.focus()
  }
  if(!demo&&!cached&&!currentKey())return configureKey()
@@ -196,7 +215,7 @@ start.onclick=async()=>{
  if(!demo){
    clearSegments()
    step.textContent=''
-   working('Измерване на звука')
+   working(tr('Измерване на звука','Measuring the audio'))
  }
  if(!measured&&!demo){
    try{
@@ -211,40 +230,40 @@ start.onclick=async()=>{
      if(!demo){
      $('#clearCache').disabled=true
      data=await once(cacheId,async()=>{
-     if(cached)throw Error('Кешът е изчистен. Зареди видеото отново.')
+     if(cached)throw fail('Кешът е изчистен. Зареди видеото отново.','The cache was cleared. Load the video again.')
      analyzing=true
      if(!clipBytes){
-       working('Подготовка на видеото','',0)
+       working(tr('Подготовка на видеото','Preparing the video'),'',0)
        const {makeClip}=await import('./clip.js')
-       const body=await makeClip(source,v,d,p=>working('Подготовка на видеото',Math.round(p*100)+'%',p))
+       const body=await makeClip(source,v,d,p=>working(tr('Подготовка на видеото','Preparing the video'),Math.round(p*100)+'%',p))
        clipBytes=await body.arrayBuffer()
      }
-     if(!currentKey())throw Error('Добави API ключ в настройките.')
-     return analyzeVideo(clipBytes,currentKey(),new AbortController().signal,onProgress)
+     if(!currentKey())throw fail('Добави API ключ в настройките.','Add an API key in the settings.')
+     return analyzeVideo(clipBytes,currentKey(),new AbortController().signal,onProgress,lang)
      })
      clipBytes=null
      if(data.cached){
        $('#cost').hidden=false
-       $('#cost summary').textContent='Кеш · $0'
-       $('#cost section').textContent='Запазен на '+new Date(data.savedAt).toLocaleString('bg-BG')
+       $('#cost summary').textContent=tr('Кеш · $0','Cache · $0')
+       $('#cost section').textContent=tr('Запазен на ','Saved on ')+new Date(data.savedAt).toLocaleString(locale)
      }
      }
      const final=showReport(data,events,metrics,fmt,d,watch)
      clearSegments()
      addSegments(final.moments,final.changes)
    }catch(error){
-     const text=/[а-я]/.test(error.message)?error.message:'Неуспешен анализ. Провери връзката, формата и достъпа до Video API.'
+     const text=error.shown?error.message:tr('Неуспешен анализ. Провери връзката, формата и достъпа до Video API.','Analysis failed. Check the connection, the format and access to the Video API.')
      start.disabled=false
      stopWorking()
      if(studio){
-       working(text,moments.length?'Показаните сегменти са от непълен анализ. Новият опит се таксува отделно.':'Новият опит се таксува отделно.',0)
+       working(text,moments.length?tr('Показаните сегменти са от непълен анализ. Новият опит се таксува отделно.','The segments shown are from an incomplete analysis. A new attempt is billed separately.'):tr('Новият опит се таксува отделно.','A new attempt is billed separately.'),0)
        clearInterval(clock);clock=null
        progress.classList.add('failed')
        $('#retry').hidden=false
      }else step.textContent=text
      return
    }finally{$('#clearCache').disabled=false;analyzing=false;last=-1}
- if(!studio)step.textContent='Зареждане на лицевата мрежа…'
+ if(!studio)step.textContent=tr('Зареждане на лицевата мрежа…','Loading the face mesh…')
  stopWorking()
  await (studio??=openStudio())
 }
@@ -275,7 +294,7 @@ async function openStudio(){
  $('#points').hidden=!model
  preview.hidden=true
  for(let el of [face,stats,card,timeline,$('.tools')])el.hidden=false
- $('#filename').textContent=demo?'ДЕМО · Склад 04 · Симулация':source.name+' · '+'Видео API · '+fmt(d)
+ $('#filename').textContent=demo?tr('ДЕМО · Склад 04 · Симулация','DEMO · Warehouse 04 · Simulation'):source.name+' · '+tr('Видео API · ','Video API · ')+fmt(d)
  document.body.classList.add('studio');desk.classList.add('enter')
  opened=true
  for(let e of events)marker(e)
@@ -295,9 +314,9 @@ function marker(e){
 }
 function observe(e){
  active=e;repeat.disabled=!e;selection.hidden=!e
- $('#label').textContent=(e?.behavior?'Промяна в поведението · '+(e.change==null?'Без база':e.change+'/100'):e?.ai?(demo?'Демо • симулация':e.score==null?'Astra • момент':'Astra • '+e.score+'% индекс на подозрение'):'Локално измерване')+(e?'   '+fmt(e.start):'')
+ $('#label').textContent=(e?.behavior?tr('Промяна в поведението · ','Behaviour change · ')+(e.change==null?tr('Без база','No baseline'):e.change+'/100'):e?.ai?(demo?tr('Демо • симулация','Demo • simulation'):e.score==null?tr('Astra • момент','Astra • moment'):'Astra • '+e.score+tr('% индекс на подозрение','% suspicion index')):tr('Локално измерване','Local measurement'))+(e?'   '+fmt(e.start):'')
  $('#label').style.color=e?.score>75?'#ff7180':e?.ai?'#1d9cff':''
- $('article p').textContent=e?.text||'Пусни записа, за да проследиш репликите и сигналите.'
+ $('article p').textContent=e?.text||tr('Пусни записа, за да проследиш репликите и сигналите.','Play the recording to follow the lines and signals.')
  const movement=e?.assessment?.movement
  $('#movement').hidden=!movement
  $('#movement span').textContent=movement??''
@@ -342,7 +361,7 @@ async function countBlinks(engine){
    let p,seen=false
    reader.onResults(r=>p=r.multiFaceLandmarks?.[0])
    const next=blinkDetector((start,end)=>{
-     const e={start,end,eye:true,text:'Мигане.'}
+     const e={start,end,eye:true,text:tr('Мигане.','Blink.')}
      events.push(e);marker(e);last=-1
    })
    scanned=0
@@ -380,7 +399,7 @@ function drawContour(p){
 function mesh(p){
  drawContour(p)
  ctx.clearRect(0,0,800,620)
- $('#missing').textContent=p?'':model?'Лице извън кадър':'Мрежата е недостъпна'
+ $('#missing').textContent=p?'':model?tr('Лице извън кадър','Face out of frame'):tr('Мрежата е недостъпна','Mesh unavailable')
  numbers[2].textContent=scanned===null?'—':events.filter(e=>e.eye&&e.end<=v.currentTime).length+(scanned<v.currentTime?'…':'')
  if(!p)return
  let w=v.videoWidth,h=v.videoHeight,xs=p.map(a=>a.x*w),ys=p.map(a=>a.y*h)
@@ -419,7 +438,7 @@ function tick(){
  if(t===last)return
  if(stopAt&&t>=stopAt){v.pause();v.currentTime=Math.min(d,stopAt);stopAt=null;return}
  if(active&&last>=0&&last<active.start&&t>=active.start&&!v.seeking&&!matchMedia('(prefers-reduced-motion: reduce)').matches)active.node?.animate([{boxShadow:'0 0 0 7px #43e6b066'},{boxShadow:'none'}],300)
- if(Math.floor(t*10)!==Math.floor(last*10))numbers[0].textContent=pitch(t)||'—'
+ if(Math.floor(t)!==Math.floor(last))numbers[0].textContent=pitch(t)
  graphs?.update(t)
  updatePlayback(t,v.paused,stopAt!=null,analyzing)
  last=t
@@ -450,5 +469,5 @@ function tick(){
 }
 v.onpause=v.onplay=()=>last=-1
 let toggle=document.createElement('button')
-toggle.textContent='Лицева мрежа и сигнали';toggle.className='toggle';desk.append(toggle)
+toggle.textContent=tr('Лицева мрежа и сигнали','Face mesh and signals');toggle.className='toggle';desk.append(toggle)
 toggle.onclick=()=>desk.classList.toggle('expanded')

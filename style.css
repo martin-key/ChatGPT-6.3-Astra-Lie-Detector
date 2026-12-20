@@ -327,3 +327,11 @@ article #repeat{position:absolute;top:8px;right:12px;min-height:32px;padding:0 1
 #movement b{padding:0 8px 0 0;color:#86caff;font-weight:650}
 .marker.eye{width:6px;height:6px;opacity:.75}
 article #movement{line-height:20px;height:40px;margin-bottom:0}
+.brand>div{display:flex;flex-direction:column}
+.brand small{font-weight:600;letter-spacing:.3px;color:var(--muted);white-space:nowrap}
+.studio .brand small{display:block;margin-top:2px}
+@media(max-width:440px){.brand small{display:block;font-size:10px}}
+.langLink{margin-left:auto;color:#66baff;font-size:14px}
+#lang{min-width:44px;justify-content:center;font-weight:700;letter-spacing:.5px}
+:lang(en) .simulation #modeLabel:after{content:' · DEMO'}
+:lang(en) .simulation #detail:after{content:'Demo · simulated data'}

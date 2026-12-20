@@ -1,50 +1,51 @@
-<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><link rel="icon" href="/astra.svg"><title>Astra Lie Detector</title>
+<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><link rel="icon" href="/astra.svg"><title>Lie To AI · Astra 6.3 Lie Detector</title>
 <link rel="stylesheet" href="/style.css">
-</head><body><header><div class="brand"><img src="/astra.svg" width="46" alt=""><div>Astra Lie Detector</div></div>
+</head><body data-en-title="Lie To AI · Astra 6.3 Lie Detector"><header><div class="brand"><img src="/astra.svg" width="46" alt=""><div>Lie To AI<small>Astra 6.3 Lie Detector</small></div></div>
 <details id="cost" hidden><summary></summary><section></section></details><span id="filename"></span>
-<button id="clearCache" title="Изчисти кеша на анализите"><i data-lucide="database"></i>Изчисти кеша</button>
-<button id="openSettings" aria-label="Настройки за API ключа"><i data-lucide="key-round"></i><span id="keyState">API ключ</span></button>
-<div class="tools" hidden><button id="reset"><i data-lucide="plus"></i>Ново видео</button><button id="full"><i data-lucide="maximize"></i>Цял екран</button></div></header>
+<button id="lang" lang="en" aria-label="English">EN</button>
+<button id="clearCache" title="Изчисти кеша на анализите" data-en-title="Clear the analysis cache" data-en="Clear cache"><i data-lucide="database"></i>Изчисти кеша</button>
+<button id="openSettings" aria-label="Настройки за API ключа" data-en-aria-label="API key settings"><i data-lucide="key-round"></i><span id="keyState">API ключ</span></button>
+<div class="tools" hidden><button id="reset" data-en="New video"><i data-lucide="plus"></i>Ново видео</button><button id="full" data-en="Full screen"><i data-lucide="maximize"></i>Цял екран</button></div></header>
 <dialog id="settings"><form autocomplete="off">
 <div class="eyebrow">OPENAI · GPT-6.3 ASTRA</div>
-<h2>Личен API ключ</h2>
-<p>Ключът се пази в localStorage на този браузър, докато избереш „Изчисти“. Достъпен е за скриптове от същия сайт. Не го запазвай на споделено устройство.</p><p id="storageWarning" role="alert" hidden>Браузърът блокира локалното съхранение.</p>
-<label for="secret">OpenAI API ключ</label>
+<h2 data-en="Personal API key">Личен API ключ</h2>
+<p data-en="The key is kept in this browser’s localStorage until you choose “Clear”. Scripts from the same site can read it. Do not save it on a shared device.">Ключът се пази в localStorage на този браузър, докато избереш „Изчисти“. Достъпен е за скриптове от същия сайт. Не го запазвай на споделено устройство.</p><p id="storageWarning" role="alert" hidden data-en="The browser blocks local storage.">Браузърът блокира локалното съхранение.</p>
+<label for="secret" data-en="OpenAI API key">OpenAI API ключ</label>
 <input id="secret" type="password" autocomplete="off" spellcheck="false" required maxlength="512">
-<p>Използвай отделен ключ с ограничени права само в доверено копие на приложението. Заявките се таксуват по твоя API акаунт.</p>
-<div class="actions"><button type="button" id="forget">Изчисти</button><button type="button" id="dismiss">Отказ</button><button class="primary">Запази</button></div>
+<p data-en="Use a separate key with limited permissions, and only in a trusted copy of the app. Requests are billed to your API account.">Използвай отделен ключ с ограничени права само в доверено копие на приложението. Заявките се таксуват по твоя API акаунт.</p>
+<div class="actions"><button type="button" id="forget" data-en="Clear">Изчисти</button><button type="button" id="dismiss" data-en="Cancel">Отказ</button><button class="primary" data-en="Save">Запази</button></div>
 </form></dialog><main>
 <section id="upload">
 <div id="drop">
 <div id="hero"><canvas width="1040" height="1040" aria-hidden="true"></canvas><span>FIG. 01 &nbsp; / &nbsp; 468 LANDMARKS</span></div>
 <div id="intro"><div class="labTitle">GPT-6.3 ASTRA &nbsp; / &nbsp; VIDEO API</div>
-<h1>Анализ на<br><em>видео</em></h1>
-<p>Проследи промени в поведението и провери твърденията в целия запис.</p>
-<button class="primary" id="pick"><i data-lucide="upload"></i>Избери видео</button>
-<small>или пусни файл тук · MP4, MOV, WebM · до 5 GB</small>
-<button id="demo">▶ Виж демо · 12 сек. без ключ</button></div></div>
-<p id="privacy"><i data-lucide="shield-check"></i><span>Видео към OpenAI само при платен анализ · Отчетите се кешират в браузъра.</span></p>
-<p id="legalNote">Хоби проект с демонстрационна цел. Не може да установи дали някой лъже. <a href="/terms.html" target="_blank" rel="noopener">Условия за ползване</a></p>
+<h1><span data-en="Video">Анализ на</span><br><em data-en="analysis">видео</em></h1>
+<p data-en="Track behaviour changes and check the claims across the whole recording.">Проследи промени в поведението и провери твърденията в целия запис.</p>
+<button class="primary" id="pick" data-en="Choose video"><i data-lucide="upload"></i>Избери видео</button>
+<small data-en="or drop a file here · MP4, MOV, WebM · up to 5 GB">или пусни файл тук · MP4, MOV, WebM · до 5 GB</small>
+<button id="demo" data-en="▶ Watch demo · 12 s, no key">▶ Виж демо · 12 сек. без ключ</button></div></div>
+<p id="privacy"><i data-lucide="shield-check"></i><span data-en="Video goes to OpenAI only for a paid analysis · Reports are cached in the browser.">Видео към OpenAI само при платен анализ · Отчетите се кешират в браузъра.</span></p>
+<p id="legalNote"><span data-en="A hobby project for demonstration only. It cannot tell whether someone is lying.">Хоби проект с демонстрационна цел. Не може да установи дали някой лъже.</span> <a href="/terms.html" target="_blank" rel="noopener" data-en="Terms of use">Условия за ползване</a></p>
 </section>
 <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm" hidden>
-<div id="progress" hidden><div><b id="phase" role="status"></b><span id="phaseDetail"></span><span id="elapsed"></span><button id="retry" hidden>Опитай отново</button></div><div id="bar" role="progressbar" aria-label="Напредък на анализа" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
+<div id="progress" hidden><div><b id="phase" role="status"></b><span id="phaseDetail"></span><span id="elapsed"></span><button id="retry" hidden data-en="Try again">Опитай отново</button></div><div id="bar" role="progressbar" aria-label="Напредък на анализа" data-en-aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
 <section id="desk" hidden>
-<div id="screen"><video playsinline></video><canvas id="landmarks" hidden></canvas><button id="points" hidden aria-pressed="false">Контури</button><div id="modeLabel"></div><div id="banner" hidden>ЗА ПРОВЕРКА</div><span id="caption"></span><time></time></div>
+<div id="screen"><video playsinline></video><canvas id="landmarks" hidden></canvas><button id="points" hidden aria-pressed="false" data-en="Mesh">Контури</button><div id="modeLabel"></div><div id="banner" hidden data-en="FOR REVIEW">ЗА ПРОВЕРКА</div><span id="caption"></span><time></time></div>
 <div id="preview"><h2 id="videoTitle"></h2><p></p><div id="options" hidden>
-<p>Ще изпратиш целия запис със звук директно до OpenAI. Анализът с GPT-6.3 Astra се таксува отделно от ChatGPT.</p>
-<div class="hint"><button type="button" aria-describedby="priceTip">Колко струва? <i data-lucide="info"></i></button><span role="tooltip" id="priceTip">Приблизително 20 цента (USD) на минута видео. Точната сума зависи от записа и се таксува от OpenAI.</span></div>
-<p>Astra проверява критично твърденията и отделно проследява промени в гласа, мимиката и жестовете. Двата индекса са субективни. Външното търсене се включва отделно за избрана реплика.</p></div>
-<label id="consent"><input type="checkbox" id="agree"><span>Навършил/а съм 18 години, имам право да споделям записите, които качвам, и приемам <a href="/terms.html" target="_blank" rel="noopener">условията за ползване</a>. Разбирам, че резултатът не доказва лъжа.</span></label>
-<button class="primary" id="start">Анализирай</button><button id="back">Избери друго видео</button><p role="status" id="step"></p></div>
+<p data-en="You will send the whole recording with sound directly to OpenAI. Analysis with GPT-6.3 Astra is billed separately from ChatGPT.">Ще изпратиш целия запис със звук директно до OpenAI. Анализът с GPT-6.3 Astra се таксува отделно от ChatGPT.</p>
+<div class="hint"><button type="button" aria-describedby="priceTip" data-en="How much does it cost?">Колко струва? <i data-lucide="info"></i></button><span role="tooltip" id="priceTip" data-en="About 20 cents (USD) per minute of video. The exact amount depends on the recording and is billed by OpenAI.">Приблизително 20 цента (USD) на минута видео. Точната сума зависи от записа и се таксува от OpenAI.</span></div>
+<p data-en="Astra checks the claims critically and separately tracks changes in voice, facial expression and gestures. Both indices are subjective. Web search is run separately for a chosen line.">Astra проверява критично твърденията и отделно проследява промени в гласа, мимиката и жестовете. Двата индекса са субективни. Външното търсене се включва отделно за избрана реплика.</p></div>
+<label id="consent"><input type="checkbox" id="agree"><span><span data-en="I am 18 or older, I have the right to share the recordings I upload, and I accept the">Навършил/а съм 18 години, имам право да споделям записите, които качвам, и приемам</span> <a href="/terms.html" target="_blank" rel="noopener" data-en="terms of use">условията за ползване</a><span data-en=". I understand that the result does not prove a lie.">. Разбирам, че резултатът не доказва лъжа.</span></span></label>
+<button class="primary" id="start">Анализирай</button><button id="back" data-en="Choose another video">Избери друго видео</button><p role="status" id="step"></p></div>
 <div id="instrument"><div id="face" hidden><span class="eyebrow">FACE MESH</span><canvas width="800" height="620"></canvas><span id="missing"></span></div>
 <div id="readout"><div id="status"></div><div id="digit">—</div><div id="segments"></div><div id="detail"></div></div>
-<div id="traces"><div>ЗВУК<br><span id="channelPitch">ТОН</span><br>ТИШИНА</div><canvas width="800" height="180" id="scope"></canvas></div></div>
-<div id="stats" hidden><div>Глас<strong></strong></div><div>Пауза<strong></strong></div><div>Мигания<strong></strong></div></div>
-<article hidden><div id="label"></div><p></p><p id="movement" hidden><b>Глава и жестове</b><span></span></p><button id="repeat"><i data-lucide="rotate-ccw"></i>Повтори момента</button></article>
-<section id="timeline" hidden><div class="controls"><button id="play" aria-label="Старт / пауза">▶</button><button id="restart" aria-label="Отначало"><i data-lucide="skip-back"></i></button><span id="clock"></span><label for="sub">+ Субтитри .vtt</label><input id="sub" hidden type="file" accept=".vtt"></div>
+<div id="traces"><div><span data-en="SOUND">ЗВУК</span><br><span id="channelPitch">ТОН</span><br><span data-en="SILENCE">ТИШИНА</span></div><canvas width="800" height="180" id="scope"></canvas></div></div>
+<div id="stats" hidden><div data-en="Voice">Глас<strong></strong></div><div data-en="Pause">Пауза<strong></strong></div><div data-en="Blinks">Мигания<strong></strong></div></div>
+<article hidden><div id="label"></div><p></p><p id="movement" hidden><b data-en="Head and gestures">Глава и жестове</b><span></span></p><button id="repeat" data-en="Replay moment"><i data-lucide="rotate-ccw"></i>Повтори момента</button></article>
+<section id="timeline" hidden><div class="controls"><button id="play" aria-label="Старт / пауза" data-en-aria-label="Play / pause">▶</button><button id="restart" aria-label="Отначало" data-en-aria-label="From the start"><i data-lucide="skip-back"></i></button><span id="clock"></span><label for="sub" data-en="+ Subtitles .vtt">+ Субтитри .vtt</label><input id="sub" hidden type="file" accept=".vtt"></div>
 <div id="claims" hidden>
-<div>Промяна в поведението<br><b id="behaviorNow">—</b></div><div id="behaviorGraph" class="graph"></div>
-<div>Подозрение<br><b id="claimNow">—</b></div><div id="claimGraph" class="graph"></div>
-</div><div class="spectrum"><span>Спектър · 0–2 kHz<br><em id="baseline">Основен тон</em></span><div id="plot"><canvas></canvas><i></i></div></div><div class="tracks"><div>Аудио<br>● Локални сигнали<br>◆ Astra</div><div id="rail"><canvas height="100" width="1800"></canvas><div id="selection" hidden></div><div id="head"></div><output hidden></output></div></div></section>
+<div data-en="Behaviour change">Промяна в поведението<br><b id="behaviorNow">—</b></div><div id="behaviorGraph" class="graph"></div>
+<div data-en="Suspicion">Подозрение<br><b id="claimNow">—</b></div><div id="claimGraph" class="graph"></div>
+</div><div class="spectrum"><span data-en="Spectrum · 0–2 kHz">Спектър · 0–2 kHz<br><em id="baseline" data-en="Fundamental">Основен тон</em></span><div id="plot"><canvas></canvas><i></i></div></div><div class="tracks"><div><span data-en="Audio">Аудио</span><br><span data-en="● Local signals">● Локални сигнали</span><br>◆ Astra</div><div id="rail"><canvas height="100" width="1800"></canvas><div id="selection" hidden></div><div id="head"></div><output hidden></output></div></div></section>
 <section hidden id="report"></section></section></main>
 <iframe hidden title="MediaPipe" src="/mesh.html" id="engine"></iframe><script type="module" src="/main.js"></script></body></html>

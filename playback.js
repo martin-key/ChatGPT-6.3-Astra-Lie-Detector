@@ -1,3 +1,4 @@
+import {t as tr} from './i18n.js'
 const $=s=>document.querySelector(s)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const ease=x=>1-(1-Math.max(0,Math.min(1,x)))**3
@@ -53,7 +54,7 @@ export function playback(events,metrics,duration,observe){
    panel.classList.toggle('critical',alert)
    document.body.classList.toggle('alert',alert)
    $('#banner').hidden=!alert
-   $('#modeLabel').textContent=end?'КРАЙ НА ЗАПИСА':paused?'ПАУЗА':'ВЪЗПРОИЗВЕЖДАНЕ'
+   $('#modeLabel').textContent=end?tr('КРАЙ НА ЗАПИСА','END OF RECORDING'):paused?tr('ПАУЗА','PAUSED'):tr('ВЪЗПРОИЗВЕЖДАНЕ','PLAYING')
    if(previous!==Math.floor(t*24)){
      trace(t)
      previous=Math.floor(t*24)
@@ -62,12 +63,12 @@ export function playback(events,metrics,duration,observe){
    const amount=hit?hit.score:0
    const progress=alert&&!reduced.matches&&!paused?ease((t-hit.start)/Math.min(.42,(hit.end-hit.start)*.45)):1
    const display=Math.round(amount*progress)
-   status.textContent=hit?'ПОДОЗРЕНИЕ':summary?'ПРЕГЛЕДЪТ ЗАВЪРШИ':''
+   status.textContent=hit?tr('ПОДОЗРЕНИЕ','SUSPICION'):summary?tr('ПРЕГЛЕДЪТ ЗАВЪРШИ','REVIEW COMPLETE'):''
    digit.textContent=hit?hit.score+'%':summary?String(peaks.length).padStart(2,'0'):''
-   detail.textContent=hit?'Оценка на Astra · не е вероятност':summary?'Оценени реплики':''
+   detail.textContent=hit?tr('Оценка на Astra · не е вероятност','Astra rating · not a probability'):summary?tr('Оценени реплики','Rated lines'):''
    segments.forEach((s,i)=>s.classList.toggle('lit',!summary&&i<display*.36))
    $('#scope').hidden=!metrics
-   $('#channelPitch').textContent=microphone?'ТОН':'ТОН —'
+   $('#channelPitch').textContent=microphone?tr('ТОН','PITCH'):tr('ТОН —','PITCH —')
    panel.classList.toggle('complete',summary)
  }
  update.refresh=()=>{peaks=events.filter(e=>e.score!=null).sort((a,b)=>a.start-b.start)}

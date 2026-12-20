@@ -1,24 +1,27 @@
+import {lang,t as tr} from './i18n.js'
 import {BufferTarget,CanvasSource,Mp4OutputFormat,Output} from 'mediabunny'
 
+const en=lang==='en'
 export const example={simulation:true,
- behavior:[{start:0,end:12,change:null,note:'Няма видим говорител или звук за сравнение.'}],
- visual:'Демонстрационен запис с предварително зададени реплики и оценка. Броячът се променя от 03 на 04.',
+ behavior:[{start:0,end:12,change:null,note:tr('Няма видим говорител или звук за сравнение.','No visible speaker or sound to compare.')}],
+ visual:tr('Демонстрационен запис с предварително зададени реплики и оценка. Броячът се променя от 03 на 04.','Demo recording with preset lines and ratings. The counter changes from 03 to 04.'),
  evidence:[
-  {start:0,end:3.1,kind:'speech',text:'Когато влязох, имаше три каси.'},
-  {start:3.2,end:6.4,kind:'speech',text:'През цялото време бях на поста си.'},
-  {start:6.6,end:10.4,kind:'speech',text:'До края на смяната си останаха само три.'},
-  {start:7.6,end:11.4,kind:'visual',text:'Преди края на смяната в склада има четири каси.'}
+  {start:0,end:3.1,kind:'speech',text:tr('Когато влязох, имаше три каси.','When I came in, there were three crates.')},
+  {start:3.2,end:6.4,kind:'speech',text:tr('През цялото време бях на поста си.','I was at my post the whole time.')},
+  {start:6.6,end:10.4,kind:'speech',text:tr('До края на смяната си останаха само три.','There were still only three at the end of the shift.')},
+  {start:7.6,end:11.4,kind:'visual',text:tr('Преди края на смяната в склада има четири каси.','Before the end of the shift there are four crates in the warehouse.')}
  ],
- findings:[{first:2,second:3,confidence:94,reason:'В кадъра са четири каси, а според репликата са останали три.',question:'Кога е пристигнала четвъртата каса?'}]
+ findings:[{first:2,second:3,confidence:94,reason:tr('В кадъра са четири каси, а според репликата са останали три.','The frame shows four crates, but the line says three were left.'),question:tr('Кога е пристигнала четвъртата каса?','When did the fourth crate arrive?')}]
 }
 
 // Synthetic illustration only. This module is never passed to the video API.
 const demoScores=[7,18,94]
-const reasons=['В началото се виждат три каси.','От кадъра не се вижда постът на говорителя.','Четвъртата каса влиза в кадър по време на репликата.']
+const reasons=en?['Three crates are visible at the start.','The speaker\'s post is not visible in the frame.','The fourth crate enters the frame during the line.']:
+ ['В началото се виждат три каси.','От кадъра не се вижда постът на говорителя.','Четвъртата каса влиза в кадър по време на репликата.']
 example.evidence.forEach((cue,i)=>{
- cue.assessment=cue.kind==='speech'?{score:demoScores[i],challenge:'Какво показва записът в този момент?',reason:reasons[i],language:reasons[i],
-    face:'Лицето не е в кадър.',voice:'Демото е без звук.',movement:'Говорителят не се вижда.',
-    alternative:'Камерата и говорителят може да имат различен зрителен ъгъл.'}:null
+ cue.assessment=cue.kind==='speech'?{score:demoScores[i],challenge:tr('Какво показва записът в този момент?','What does the recording show at this moment?'),reason:reasons[i],language:reasons[i],
+    face:tr('Лицето не е в кадър.','The face is not in frame.'),voice:tr('Демото е без звук.','The demo has no sound.'),movement:tr('Говорителят не се вижда.','The speaker is not visible.'),
+    alternative:tr('Камерата и говорителят може да имат различен зрителен ъгъл.','The camera and the speaker may have a different view.')}:null
 })
 
 export async function makeDemo(){
@@ -39,7 +42,7 @@ export async function makeDemo(){
    for(let i=0;i<960;i+=40){g.beginPath();g.moveTo(i,0);g.lineTo(i,540);g.stroke()}
    for(let i=0;i<540;i+=40){g.beginPath();g.moveTo(0,i);g.lineTo(960,i);g.stroke()}
    g.font='20px monospace';g.fillStyle='#8db4d4'
-   g.fillText('CAM 04    /    СКЛАД    /    18:59:'+String(48+Math.floor(t)),110,155)
+   g.fillText('CAM 04    /    '+tr('СКЛАД','WAREHOUSE')+'    /    18:59:'+String(48+Math.floor(t)),110,155)
    for(let i=0;i<4;i++){
      g.save()
      const x=110+i*190+(i===3?Math.max(0,7.3-t)*160:0)
@@ -59,5 +62,5 @@ export async function makeDemo(){
    await video.add(t,1/15)
  }
  await out.finalize()
- return new File([target.buffer],'ДЕМО · Склад 04.mp4',{type:'video/mp4'})
+ return new File([target.buffer],tr('ДЕМО · Склад 04.mp4','DEMO · Warehouse 04.mp4'),{type:'video/mp4'})
 }

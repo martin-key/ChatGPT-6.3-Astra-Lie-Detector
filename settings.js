@@ -1,3 +1,4 @@
+import {t} from './i18n.js'
 const dialog=document.querySelector('#settings')
 const field=dialog.querySelector('input')
 const forget=dialog.querySelector('#forget')
@@ -15,7 +16,7 @@ function save(value){
     warning.hidden=true
   }catch{
     warning.hidden=false
-    warning.textContent=value?'Съхранението е блокирано. Ключът е зареден само за този раздел.':'Изтриването не е потвърдено. Изчисти данните за сайта от настройките на браузъра.'
+    warning.textContent=value?t('Съхранението е блокирано. Ключът е зареден само за този раздел.','Storage is blocked. The key is loaded for this tab only.'):t('Изтриването не е потвърдено. Изчисти данните за сайта от настройките на браузъра.','Deletion was not confirmed. Clear the site data in the browser settings.')
   }
   update(value)
   if(warning.hidden)dialog.close()
@@ -25,7 +26,7 @@ function save(value){
 export const currentKey=()=>secret
 export function configureKey(){
   field.value=''
-  field.placeholder=secret?'Въведи нов ключ':'sk-…'
+  field.placeholder=secret?t('Въведи нов ключ','Enter a new key'):'sk-…'
   forget.hidden=!secret
   dialog.showModal()
   field.focus()
@@ -33,7 +34,7 @@ export function configureKey(){
 
 function update(value){
   secret=value
-  document.querySelector('#keyState').textContent=value?'Ключът е зареден':'API ключ'
+  document.querySelector('#keyState').textContent=value?t('Ключът е зареден','Key loaded'):t('API ключ','API key')
   document.querySelector('#openSettings').classList.toggle('ready',Boolean(value))
   field.value=''
 }
@@ -41,7 +42,7 @@ dialog.querySelector('form').onsubmit=e=>{
   e.preventDefault()
   const value=field.value.trim()
   if(!/^sk-[A-Za-z0-9_-]{12,}$/.test(value)){
-    field.setCustomValidity('Провери формата на ключа.')
+    field.setCustomValidity(t('Провери формата на ключа.','Check the key format.'))
     field.reportValidity()
     return
   }

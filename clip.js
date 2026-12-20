@@ -1,3 +1,4 @@
+import {fail} from './i18n.js'
 import {Conversion,Output,BufferTarget,Mp4OutputFormat,Input, BlobSource, ALL_FORMATS, AudioBufferSink, CanvasSink} from 'mediabunny'
 
 export async function clipDuration(file) {
@@ -45,7 +46,7 @@ export async function clipAudio(file, duration) {
 const maxSeconds=3000
 
 export async function makeClip(file,video,duration,progress) {
-  if(duration>maxSeconds)throw Error('Записът е над 50 минути и надхвърля лимита на OpenAI за файл. Раздели го на части.')
+  if(duration>maxSeconds)throw fail('Записът е над 50 минути и надхвърля лимита на OpenAI за файл. Раздели го на части.','The recording is over 50 minutes and exceeds the OpenAI file limit. Split it into parts.')
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   try {
     const target=new BufferTarget()
@@ -57,7 +58,7 @@ export async function makeClip(file,video,duration,progress) {
       video:{codec:'avc',width:even(video.videoWidth),height:even(video.videoHeight),fit:'contain',frameRate:15,bitrate:1200000},
       audio:{codec:'aac',sampleRate:48000,numberOfChannels:1,bitrate:96000}
     })
-    if(!conversion.isValid || conversion.discardedTracks.length)throw Error('Браузърът не може да кодира този запис. Опитай в Google Chrome.')
+    if(!conversion.isValid || conversion.discardedTracks.length)throw fail('Браузърът не може да кодира този запис. Опитай в Google Chrome.','The browser cannot encode this recording. Try Google Chrome.')
     conversion.onProgress=progress
     await conversion.execute()
     return new Blob([target.buffer],{type:'video/mp4'})

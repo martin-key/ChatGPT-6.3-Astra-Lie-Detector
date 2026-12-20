@@ -1,10 +1,11 @@
+import {t} from './i18n.js'
 import {sha256} from '@noble/hashes/sha2.js'
 import {bytesToHex} from '@noble/hashes/utils.js'
 
 export async function fingerprint(file,status){
  const hash=sha256.create()
  for(let n=0;n<file.size;n+=4194304){
-   status.textContent='Проверка на кеша · '+Math.floor(n/file.size*100)+'%'
+   status.textContent=t('Проверка на кеша · ','Checking the cache · ')+Math.floor(n/file.size*100)+'%'
    hash.update(new Uint8Array(await file.slice(n,n+4194304).arrayBuffer()))
  }
  return bytesToHex(hash.digest())
@@ -38,10 +39,10 @@ export async function once(id,run){
 }
 const clear=document.querySelector('#clearCache')
 clear.onclick=async()=>{
- if(!confirm('Да изтрия всички кеширани видео анализи в този браузър? Ключът ще остане запазен.'))return
+ if(!confirm(t('Да изтрия всички кеширани видео анализи в този браузър? Ключът ще остане запазен.','Delete all cached video analyses in this browser? The key stays saved.')))return
  try{
    await access(store=>store.clear())
-   clear.textContent='Кешът е изчистен'
+   clear.textContent=t('Кешът е изчистен','Cache cleared')
    if(!document.querySelector('#desk').hidden)location.reload()
- }catch{clear.textContent='Кешът е недостъпен'}
+ }catch{clear.textContent=t('Кешът е недостъпен','Cache unavailable')}
 }
