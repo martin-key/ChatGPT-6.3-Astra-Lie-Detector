@@ -2,8 +2,9 @@ import './hero.js'
 import {fingerprint,lookup,once} from './cache.js'
 import {playback} from './playback.js'
 import {currentKey,configureKey} from './settings.js'
-import {inspectAudio} from './signals.js'
-import {showReport} from './report.js'
+import {inspectAudio,blinkDetector} from './signals.js'
+import {showReport,toMoments,toChanges} from './report.js'
+import {chart} from './evidence.js'
 import {analyzeVideo} from './video-api.mjs'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-400.css'
@@ -121,7 +122,7 @@ function readSubtitles(file){
 }
 
 let FACEMESH_CONTOURS,FACEMESH_TESSELATION,FACEMESH_LEFT_EYE,FACEMESH_RIGHT_EYE
-let updateChart,updatePlayback,measured=false,faceInput
+let updatePlayback,measured=false,faceInput
 // Смени версията при съществена промяна в terms.html, за да се поиска ново съгласие.
 const termsVersion='1.0',termsKey='astra.terms'
 const agree=$('#agree')
@@ -132,6 +133,59 @@ agree.onchange=()=>{
    else localStorage.removeItem(termsKey)
  }catch{}
 }
+const watch=e=>{observe(e);replay();v.scrollIntoView({block:'center'})}
+const progress=$('#progress'),bar=$('#bar')
+let began,clock
+function working(phase,detail='',value=null){
+ if(!clock){
+   began=Date.now()
+   clock=setInterval(()=>$('#elapsed').textContent=fmt((Date.now()-began)/1000),1000)
+   $('#elapsed').textContent=fmt(0)
+ }
+ progress.hidden=false
+ progress.classList.remove('failed')
+ $('#retry').hidden=true
+ $('#phase').textContent=phase
+ $('#phaseDetail').textContent=detail
+ bar.classList.toggle('indeterminate',value==null)
+ bar.firstElementChild.style.width=value==null?'':Math.round(value*100)+'%'
+ if(value==null)bar.removeAttribute('aria-valuenow')
+ else bar.setAttribute('aria-valuenow',Math.round(value*100))
+}
+function stopWorking(){clearInterval(clock);clock=null;progress.hidden=true}
+$('#retry').onclick=()=>start.onclick()
+
+let graphs,studio,opened=false,analyzing=false,clipBytes,moments=[],changes=[]
+function clearSegments(){
+ for(const e of events)if(e.ai)e.node?.remove()
+ events.splice(0,events.length,...events.filter(e=>!e.ai))
+ moments=[];changes=[]
+}
+function addSegments(nextMoments,nextChanges){
+ graphs??=chart(d,watch,fmt)
+ moments.push(...nextMoments);changes.push(...nextChanges)
+ events.push(...nextMoments)
+ if(opened)nextMoments.forEach(marker)
+ cues=moments.filter(e=>e.kind==='speech').map(({start,end,quote})=>({start,end,text:quote}))
+ graphs.set(moments,changes)
+ updatePlayback?.refresh()
+ last=-1
+}
+function onProgress(p){
+ if(p.phase==='upload')return working('Изпращане към OpenAI',(p.bytes/1e6).toFixed(1)+' MB')
+ if(p.phase==='watch'){
+   working('Astra гледа видеото','Сегментите ще се появят тук, щом започнат да пристигат. Не затваряй страницата.')
+   $('label[for=sub]').hidden=true
+   addSegments([],[])
+   studio??=openStudio()
+   return
+ }
+ if(p.evidence.length<moments.length||p.behavior.length<changes.length)clearSegments()
+ addSegments(toMoments(p.evidence.slice(moments.length)),toChanges(p.behavior.slice(changes.length)))
+ const reached=list=>Math.min(1,(list.at(-1)?.end??0)/d)
+ if(changes.length)working('Astra описва поведението','до '+fmt(reached(changes)*d)+' от '+fmt(d),.75+.2*reached(changes))
+ else working('Astra оценява репликите',moments.length?moments.length+' сегмента · до '+fmt(reached(moments)*d)+' от '+fmt(d):'Първият сегмент пристига…',.75*reached(moments))
+}
 start.onclick=async()=>{
  if(!demo&&!agree.checked){
    step.textContent='Приеми условията за ползване, за да продължиш.'
@@ -139,14 +193,17 @@ start.onclick=async()=>{
  }
  if(!demo&&!cached&&!currentKey())return configureKey()
  start.disabled=true
- let decoded
+ if(!demo){
+   clearSegments()
+   step.textContent=''
+   working('Измерване на звука')
+ }
  if(!measured&&!demo){
-   step.textContent='Измерване на звука…'
    try{
      const {clipAudio}=await import('./clip.js')
-     decoded=await clipAudio(source,d)
+     const decoded=await clipAudio(source,d)
      if(decoded)await audio(decoded)
-   }catch{step.textContent='Няма достъпен звук'}
+   }catch{}
    measured=true
  }
    try{
@@ -155,27 +212,50 @@ start.onclick=async()=>{
      $('#clearCache').disabled=true
      data=await once(cacheId,async()=>{
      if(cached)throw Error('Кешът е изчистен. Зареди видеото отново.')
-     step.textContent='Изрязване на клипа…'
-     const {makeClip}=await import('./clip.js')
-     const body=await makeClip(source,v,d,step)
+     analyzing=true
+     if(!clipBytes){
+       working('Подготовка на видеото','',0)
+       const {makeClip}=await import('./clip.js')
+       const body=await makeClip(source,v,d,p=>working('Подготовка на видеото',Math.round(p*100)+'%',p))
+       clipBytes=await body.arrayBuffer()
+     }
      if(!currentKey())throw Error('Добави API ключ в настройките.')
-     step.textContent='GPT‑6.3 Astra анализира видеото… Не затваряй страницата.'
-     return analyzeVideo(await body.arrayBuffer(),currentKey(),new AbortController().signal)
+     return analyzeVideo(clipBytes,currentKey(),new AbortController().signal,onProgress)
      })
+     clipBytes=null
      if(data.cached){
        $('#cost').hidden=false
        $('#cost summary').textContent='Кеш · $0'
        $('#cost section').textContent='Запазен на '+new Date(data.savedAt).toLocaleString('bg-BG')
      }
      }
-     cues=data.evidence.filter(e=>e.kind==='speech')
-     updateChart=showReport(data,events,metrics,fmt,d,e=>{observe(e);replay();v.scrollIntoView({block:'center'})})
+     const final=showReport(data,events,metrics,fmt,d,watch)
+     clearSegments()
+     addSegments(final.moments,final.changes)
    }catch(error){
-     step.textContent=/^[А-Я]/.test(error.message)?error.message:'Неуспешен анализ. Провери връзката, формата и достъпа до Video API.'
+     const text=/[а-я]/.test(error.message)?error.message:'Неуспешен анализ. Провери връзката, формата и достъпа до Video API.'
      start.disabled=false
+     stopWorking()
+     if(studio){
+       working(text,moments.length?'Показаните сегменти са от непълен анализ. Новият опит се таксува отделно.':'Новият опит се таксува отделно.',0)
+       clearInterval(clock);clock=null
+       progress.classList.add('failed')
+       $('#retry').hidden=false
+     }else step.textContent=text
      return
-   }finally{$('#clearCache').disabled=false}
- step.textContent='Зареждане на лицевата мрежа…'
+   }finally{$('#clearCache').disabled=false;analyzing=false;last=-1}
+ if(!studio)step.textContent='Зареждане на лицевата мрежа…'
+ stopWorking()
+ await (studio??=openStudio())
+}
+// refineLandmarks е нужно за клепачите. Без него затворените очи изглеждат отворени.
+async function faceMesh(engine){
+ const mesh=new engine.FaceMesh({locateFile:f=>'/mp/'+f})
+ mesh.setOptions({maxNumFaces:1,staticImageMode:true,refineLandmarks:true})
+ await mesh.initialize()
+ return mesh
+}
+async function openStudio(){
  try{
  const engine=$('#engine').contentWindow
  if(!engine.FaceMesh)await new Promise((resolve,reject)=>{
@@ -187,9 +267,8 @@ start.onclick=async()=>{
  faceInput.width=Math.max(1,Math.round(v.videoWidth*scale))
  faceInput.height=Math.max(1,Math.round(v.videoHeight*scale))
  ;({FACEMESH_CONTOURS,FACEMESH_TESSELATION,FACEMESH_LEFT_EYE,FACEMESH_RIGHT_EYE}=engine)
- model=new engine.FaceMesh({locateFile:f=>'/mp/'+f})
- model.setOptions({maxNumFaces:1,staticImageMode:true})
- await model.initialize()
+ model=await faceMesh(engine)
+ if(!demo)countBlinks(engine)
  }catch(error){console.warn(error.message);model=null}
  overlay.width=960
  overlay.height=Math.round(960*v.videoHeight/v.videoWidth)
@@ -198,8 +277,9 @@ start.onclick=async()=>{
  for(let el of [face,stats,card,timeline,$('.tools')])el.hidden=false
  $('#filename').textContent=demo?'ДЕМО · Склад 04 · Симулация':source.name+' · '+'Видео API · '+fmt(d)
  document.body.classList.add('studio');desk.classList.add('enter')
+ opened=true
  for(let e of events)marker(e)
- updatePlayback=playback(events,metrics,true,d,observe,fmt)
+ updatePlayback=playback(events,metrics,d,observe)
  if(model)$('#points').click()
  observe(null)
  tick()
@@ -207,7 +287,7 @@ start.onclick=async()=>{
  v.play().catch(()=>{})
 }
 function marker(e){
- let m=document.createElement('button');m.className='marker'+(e.ai?' ai':'')
+ let m=document.createElement('button');m.className='marker'+(e.ai?' ai':e.eye?' eye':'')
  if(e.score>75)m.classList.add('flag')
  m.style.left=e.start/d*100+'%';m.title=fmt(e.start)+' '+e.text
  m.onclick=ev=>{ev.stopPropagation();observe(e);replay()}
@@ -218,6 +298,9 @@ function observe(e){
  $('#label').textContent=(e?.behavior?'Промяна в поведението · '+(e.change==null?'Без база':e.change+'/100'):e?.ai?(demo?'Демо • симулация':e.score==null?'Astra • момент':'Astra • '+e.score+'% индекс на подозрение'):'Локално измерване')+(e?'   '+fmt(e.start):'')
  $('#label').style.color=e?.score>75?'#ff7180':e?.ai?'#1d9cff':''
  $('article p').textContent=e?.text||'Пусни записа, за да проследиш репликите и сигналите.'
+ const movement=e?.assessment?.movement
+ $('#movement').hidden=!movement
+ $('#movement span').textContent=movement??''
  if(e){selection.style.left=e.start/d*100+'%';selection.style.width=(e.end-e.start)/d*100+'%'}
  card.classList.remove('enter');void card.offsetWidth;card.classList.add('enter')
 }
@@ -246,18 +329,35 @@ $('#sub').onchange=async e=>{
  try{cues=await readSubtitles(e.target.files[0]);last=-1}catch(error){alert(error.message)}
 }
 const numbers=document.querySelectorAll('#stats strong')
-let eyeOpen=false,blinkTime=null
-function blink(p,t){
- if(!p||v.paused){eyeOpen=false;blinkTime=null;return}
- const distance=(i,j)=>Math.hypot((p[i].x-p[j].x)*v.videoWidth,(p[i].y-p[j].y)*v.videoHeight)
- let ratio=(distance(159,145)/distance(33,133)+distance(386,374)/distance(362,263))/2
- if(ratio>.22){
- if(blinkTime!==null&&t-blinkTime<.55&&!events.some(e=>e.eye&&Math.abs(e.start-blinkTime)<.3)){
- const e={start:blinkTime,end:t,eye:true,text:'Кратко затваряне на очите.'}
- events.push(e);marker(e);if(!active)observe(e)
- }
- eyeOpen=true;blinkTime=null
- }else if(eyeOpen&&ratio<.13){blinkTime=t;eyeOpen=false}
+// До коя секунда са преброени миганията. null означава, че броенето е невъзможно.
+let scanned=null
+async function countBlinks(engine){
+ let reader
+ try{
+   const {frames}=await import('./clip.js')
+   const input=engine.document.createElement('canvas')
+   input.width=faceInput.width;input.height=faceInput.height
+   const g=input.getContext('2d',{willReadFrequently:true})
+   reader=await faceMesh(engine)
+   let p,seen=false
+   reader.onResults(r=>p=r.multiFaceLandmarks?.[0])
+   const next=blinkDetector((start,end)=>{
+     const e={start,end,eye:true,text:'Мигане.'}
+     events.push(e);marker(e);last=-1
+   })
+   scanned=0
+   for await(const {time,canvas} of frames(source,d,.04,input.width,input.height)){
+     p=null
+     if(canvas){g.drawImage(canvas,0,0);await reader.send({image:input})}
+     const distance=(i,j)=>Math.hypot((p[i].x-p[j].x)*input.width,(p[i].y-p[j].y)*input.height)
+     next(time,p?(distance(159,145)/distance(33,133)+distance(386,374)/distance(362,263))/2:null)
+     seen||=Boolean(p)
+     scanned=time
+     await new Promise(resolve=>setTimeout(resolve))
+   }
+   scanned=seen?Infinity:null
+ }catch(error){console.warn(error.message);scanned=null}
+ finally{reader?.close();last=-1}
 }
 const overlay=$('#landmarks'), pen=overlay.getContext('2d')
 $('#points').onclick=()=>{
@@ -281,7 +381,7 @@ function mesh(p){
  drawContour(p)
  ctx.clearRect(0,0,800,620)
  $('#missing').textContent=p?'':model?'Лице извън кадър':'Мрежата е недостъпна'
- numbers[2].textContent=p?events.filter(e=>e.eye&&e.start<=v.currentTime).length:'—'
+ numbers[2].textContent=scanned===null?'—':events.filter(e=>e.eye&&e.end<=v.currentTime).length+(scanned<v.currentTime?'…':'')
  if(!p)return
  let w=v.videoWidth,h=v.videoHeight,xs=p.map(a=>a.x*w),ys=p.map(a=>a.y*h)
  let scale=Math.min(660/(Math.max(...xs)-Math.min(...xs)),550/(Math.max(...ys)-Math.min(...ys)))
@@ -303,14 +403,14 @@ async function track(){
  if(id!==epoch)return
  let p=r.multiFaceLandmarks?.[0]
  if(poses.size>450)poses.delete(poses.keys().next().value)
- poses.set(key,p);blink(p,key/60);mesh(p)
+ poses.set(key,p);mesh(p)
  })
  try{
    faceInput.getContext('2d').drawImage(v,0,0,faceInput.width,faceInput.height)
    await model.send({image:faceInput})
  }catch(error){console.warn(error.message);model=null;mesh()}finally{busy=false;if(id!==epoch)track()}
 }
-v.onseeking=()=>{drawContour();epoch++;blinkTime=null;eyeOpen=false;ctx.clearRect(0,0,800,620)}
+v.onseeking=()=>{drawContour();epoch++;ctx.clearRect(0,0,800,620)}
 v.onseeked=()=>{last=-1}
 function tick(){
  requestAnimationFrame(tick)
@@ -320,8 +420,8 @@ function tick(){
  if(stopAt&&t>=stopAt){v.pause();v.currentTime=Math.min(d,stopAt);stopAt=null;return}
  if(active&&last>=0&&last<active.start&&t>=active.start&&!v.seeking&&!matchMedia('(prefers-reduced-motion: reduce)').matches)active.node?.animate([{boxShadow:'0 0 0 7px #43e6b066'},{boxShadow:'none'}],300)
  if(Math.floor(t*10)!==Math.floor(last*10))numbers[0].textContent=pitch(t)||'—'
- updateChart?.(t)
- updatePlayback(t,v.paused,stopAt!=null)
+ graphs?.update(t)
+ updatePlayback(t,v.paused,stopAt!=null,analyzing)
  last=t
  head.style.left=$('#plot i').style.left=t/d*100+'%'
  $('time').textContent=fmt(t)+'.'+String(Math.floor(t*100)%100).padStart(2,'0')

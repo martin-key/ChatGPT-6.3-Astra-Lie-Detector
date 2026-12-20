@@ -43,7 +43,8 @@ const mock={visual:'Син фон.',evidence:[
 ],findings:[{first:0,second:1,confidence:90,reason:'Различни цветове.',question:'Къде?'}]}
 const key='sk-fake-local-only-test'
 const calls=[]
-let mp4, videoResponse
+let mp4, rest
+const sse=(type,n,extra)=>'event: '+type+'\ndata: '+JSON.stringify({type,sequence_number:n,...extra})+'\n\n'
 p.on('request',r=>{
  if(!r.url().startsWith('https://api.openai.com/')){
    assert.ok(!JSON.stringify([r.url(),r.headers(),r.postData()]).includes(key))
@@ -53,7 +54,10 @@ await p.route('https://api.openai.com/**',async route=>{
  const req=route.request()
  assert.equal(req.headers().authorization,'Bearer '+key)
  calls.push(req.method())
- if(req.method()==='GET')return route.fulfill({json:videoResponse})
+ if(req.method()==='GET'){
+   assert.match(req.url(),/\/responses\/resp_mock\?stream=true&starting_after=2$/)
+   return route.fulfill({contentType:'text/event-stream',body:rest})
+ }
  if(req.method()==='DELETE')return route.fulfill({json:{deleted:true}})
  if(req.url().endsWith('/files')){
    const form=await new Response(req.postDataBuffer(),{headers:{'Content-Type':req.headers()['content-type']}}).formData()
@@ -66,6 +70,8 @@ await p.route('https://api.openai.com/**',async route=>{
    assert.deepEqual(req.postDataJSON().tools,[{type:'video_read',execution:'server'}])
    assert.equal(req.postDataJSON().model,'gpt-6.3-astra')
    assert.equal(req.postDataJSON().background,true)
+   assert.equal(req.postDataJSON().stream,true)
+   assert.deepEqual(Object.keys(req.postDataJSON().text.format.schema.properties),['visual','evidence','behavior','findings'])
    assert.equal(req.postDataJSON().store,false)
    assert.equal(req.postDataJSON().max_tool_calls,2)
    const details={challenge:'Как се проверява?',reason:'Тестово основание.',alternative:'Възможна грешка.',language:'Тест',face:'Няма лице',movement:'Няма жестове',voice:'Тих говор'}
@@ -79,10 +85,22 @@ await p.route('https://api.openai.com/**',async route=>{
  const content=video?{text:JSON.stringify(mock)}:{text:'Резултат',annotations:[{type:'url_citation',url:'https://example.org',title:'Пример',end_index:8}]}
  const json={status:'completed',usage:{input_tokens:10000,output_tokens:500,total_tokens:10500,input_tokens_details:{cached_tokens:1000,cache_write_tokens:1000}},output:[...(video?[]:[{type:'web_search_call'}]),{type:'video_read_call',status:'completed',call_id:'abc'},{type:'video_read_call_output',status:'completed',call_id:'abc'},{type:'message',content:[{type:'output_text',...content}]}]}
  if(!video)return route.fulfill({json})
- videoResponse=json
- await route.fulfill({json:{id:'resp_mock',status:'queued',output:[]}})
+ // Потокът прекъсва по средата и продължава от последното събитие.
+ const half=Math.floor(content.text.length/2)
+ const delta=(n,text)=>sse('response.output_text.delta',n,{item_id:'msg',delta:text})
+ rest=delta(2,'повторено')+delta(3,content.text.slice(half))+sse('response.completed',4,{response:{id:'resp_mock',...json}})
+ await route.fulfill({contentType:'text/event-stream',body:sse('response.created',1,{response:{id:'resp_mock',status:'queued'}})+delta(2,content.text.slice(0,half))})
 })
 assert.equal(await p.isVisible('#legalNote a'),true)
+const {blinkDetector}=await import('./signals.js')
+const blinks=[]
+const eye=blinkDetector(start=>blinks.push(Number(start.toFixed(2))))
+for(let i=0;i<250;i++){
+ const t=i*.04
+ // Мигания на 2 и 7 сек., поглед надолу между 4 и 6 сек.
+ eye(t,(t>=2&&t<2.1)||(t>=7&&t<7.15)||(t>=4&&t<6)?.09:.33)
+}
+assert.deepEqual(blinks,[2,7])
 await p.setInputFiles('#file',fixture)
 await p.waitForSelector('#start:enabled')
 assert.equal(await p.isChecked('#agree'),false)
@@ -125,11 +143,19 @@ assert.equal(await p.locator('#claimGraph .rated').first().innerText(),'90%')
 await p.evaluate(()=>{const video=document.querySelector('video');video.pause();video.currentTime=1.6})
 await p.waitForSelector('.alert #banner')
 assert.equal(await p.innerText('#digit'),'90%')
+assert.match(await p.innerText('#movement'),/Глава и жестове\s*Няма жестове/)
 assert.equal(await p.innerText('#behaviorNow'),'12/100')
 assert.equal(await p.locator('#behaviorGraph button').count(),3)
 assert.match(await p.locator('.breakdown').first().innerText(),/Как се проверява/)
 await p.waitForTimeout(500)
 await p.screenshot({path:'/private/tmp/replay-monitor.jpg'})
+assert.equal(await p.isVisible('#progress'),false)
+// Без оценка полето е празно, без сила на звука.
+await p.evaluate(()=>{const video=document.querySelector('video');video.pause();video.currentTime=20})
+await p.waitForFunction(()=>document.querySelector('#readout').classList.contains('idle'))
+assert.equal(await p.locator('#digit').textContent(),'')
+assert.equal(await p.locator('#status').textContent(),'')
+assert.equal(await p.isVisible('#digit'),false)
 await p.locator('#claimGraph .unknown').last().click()
 await p.waitForFunction(()=>document.querySelector('video').currentTime>5)
 assert.equal(await p.locator('#claimGraph .unknown').last().innerText(),'?')
@@ -170,6 +196,62 @@ assert.equal(await p.innerText('#digit'),'94%')
 assert.equal(calls.length,5)
 await p.waitForTimeout(600)
 await p.screenshot({path:'/private/tmp/replay-demo.jpg'})
+// Поточен анализ: сегментите се показват преди края, а неуспехът позволява нов опит.
+const live=await b.newPage({viewport:{width:1440,height:900}})
+live.on('pageerror',e=>{throw e})
+await live.addInitScript(()=>{
+ localStorage.setItem('replay.openai.apiKey','sk-fake-local-only-test')
+ localStorage.setItem('astra.terms',JSON.stringify({version:'1.0'}))
+ const real=window.fetch
+ const json=x=>new Response(JSON.stringify(x),{headers:{'Content-Type':'application/json'}})
+ window.fetch=async(input,options={})=>{
+   if(!String(input).startsWith('https://api.openai.com'))return real(input,options)
+   if(options.method==='DELETE')return json({deleted:true})
+   if(String(input).endsWith('/files'))return json({id:'file-live'})
+   const encoder=new TextEncoder()
+   let n=0
+   return new Response(new ReadableStream({start(controller){
+     window.emit=(type,extra)=>controller.enqueue(encoder.encode('data: '+JSON.stringify({type,sequence_number:++n,...extra})+'\r\n\r\n'))
+     window.finishStream=()=>controller.close()
+     emit('response.created',{response:{id:'resp_live',status:'queued'}})
+   }}),{headers:{'Content-Type':'text/event-stream'}})
+ }
+})
+await live.goto(url)
+await live.setInputFiles('#file',fixture)
+await live.waitForSelector('#start:enabled')
+await live.click('#start')
+await live.waitForSelector('body.studio',{timeout:30000})
+assert.equal(await live.innerText('#phase'),'Astra гледа видеото')
+assert.equal(await live.isVisible('#bar.indeterminate'),true)
+await live.screenshot({path:'/private/tmp/astra-watch.jpg'})
+const ordered=JSON.stringify({visual:'Скоба } и "evidence": [',evidence:mock.evidence,behavior:mock.behavior,findings:[]})
+const emit=text=>live.evaluate(text=>window.emit('response.output_text.delta',{item_id:'m',delta:text}),text)
+const first=ordered.indexOf('{"kind":"visual"')
+await emit(ordered.slice(0,first))
+await live.waitForFunction(()=>document.querySelectorAll('#claimGraph .rated').length===1)
+assert.equal(await live.locator('.marker.ai').count(),1)
+assert.match(await live.innerText('#phase'),/оценява репликите/)
+assert.equal(await live.isVisible('#report'),false)
+await live.evaluate(()=>{const video=document.querySelector('video');video.pause();video.currentTime=1.6})
+await live.waitForFunction(()=>document.querySelector('#digit').textContent==='90%')
+await live.screenshot({path:'/private/tmp/astra-live.jpg'})
+await live.evaluate(()=>emit('response.failed',{response:{id:'resp_live',status:'failed',output:[]}}))
+await live.waitForSelector('#retry:visible')
+assert.match(await live.innerText('#phase'),/не завърши/)
+await live.screenshot({path:'/private/tmp/astra-failed.jpg'})
+await live.click('#retry')
+await live.waitForFunction(()=>document.querySelector('#phase').textContent==='Astra гледа видеото')
+assert.equal(await live.locator('.marker.ai').count(),0)
+await emit(ordered)
+await live.waitForFunction(()=>document.querySelectorAll('#behaviorGraph button').length===3)
+assert.match(await live.innerText('#phase'),/описва поведението/)
+await live.evaluate(text=>emit('response.completed',{response:{id:'resp_live',status:'completed',usage:{input_tokens:10,output_tokens:5,total_tokens:15},output:[{type:'video_read_call',status:'completed',call_id:'a'},{type:'video_read_call_output',status:'completed',call_id:'a'},{type:'message',content:[{type:'output_text',text}]}]}}),ordered)
+await live.waitForSelector('#report:visible')
+assert.equal(await live.isVisible('#progress'),false)
+assert.equal(await live.locator('.marker.ai').count(),4)
+assert.equal(await live.locator('#behaviorGraph button').count(),3)
+await live.close()
 await p.goto(url+'/terms.html')
 assert.equal(await p.innerText('h1'),'Условия за ползване')
 await p.screenshot({path:'/private/tmp/astra-terms.jpg'})

@@ -1,5 +1,4 @@
 import {channels} from './assessment.js'
-import {chart} from './evidence.js'
 import {ledger} from './usage.js'
 import {checkClaim} from './video-api.mjs'
 import {currentKey,configureKey} from './settings.js'
@@ -32,6 +31,10 @@ function citationText(result){
  return node
 }
 
+export const toMoments=evidence=>evidence.map(c=>({...c,quote:c.text,ai:true,score:c.assessment?.score,
+   text:c.assessment?.reason??c.text}))
+export const toChanges=behavior=>behavior.map(e=>({...e,text:e.note,ai:true,behavior:true}))
+
 export function showReport(data,events,metrics,fmt,duration,watch){
  const {evidence,findings,tokens,visual}=data
  const report=document.querySelector('#report')
@@ -58,15 +61,14 @@ export function showReport(data,events,metrics,fmt,duration,watch){
    details.append(el('summary','Промпт и оригинален текстов отговор на Astra'),el('pre',data.diagnostics.prompt),el('pre',data.diagnostics.answer))
    report.append(details)
  }
- const changes=data.behavior.map(e=>({...e,text:e.note,ai:true,behavior:true}))
+ const changes=toChanges(data.behavior)
  const summary=el('details','')
  summary.append(el('summary','Промени в поведението · '+changes.length+' интервала'))
  for(const e of changes){
    summary.append(button('▶  '+fmt(e.start)+'   '+(e.change==null?'Без база':e.change+'/100')+' · '+e.note,()=>watch(e)))
  }
  report.append(summary)
- const moments=evidence.map(c=>({...c,quote:c.text,ai:true,score:c.assessment?.score,
-   text:c.assessment?.reason??c.text}))
+ const moments=toMoments(evidence)
  const jump=i=>button('▶  '+fmt(evidence[i].start)+'   '+evidence[i].text,()=>watch(moments[i]))
  for(const {first,second,confidence,reason,question} of findings){
    const row=el('div','')
@@ -77,7 +79,6 @@ export function showReport(data,events,metrics,fmt,duration,watch){
    }
    report.append(row)
  }
- events.push(...moments)
  const speech=evidence.filter(e=>e.kind==='speech')
  for(const [phrase,items] of repetitions(speech)){
    const row=el('div','')
@@ -100,7 +101,7 @@ export function showReport(data,events,metrics,fmt,duration,watch){
          row.append(citationText(checks[i]))
          search.textContent='Източници ↓'
        }catch(error){
-         search.textContent=/^[А-Я]/.test(error.message)?error.message:'Неуспешна проверка'
+         search.textContent=/[а-я]/.test(error.message)?error.message:'Неуспешна проверка'
          search.disabled=false
        }
      })
@@ -123,5 +124,5 @@ export function showReport(data,events,metrics,fmt,duration,watch){
  document.querySelector('.controls').append(button('Анализ · '+count+' ↓',()=>report.scrollIntoView()))
  document.querySelector('label[for=sub]').hidden=true
  report.hidden=false
- return chart(moments,changes,duration,watch,fmt)
+ return {moments,changes}
 }

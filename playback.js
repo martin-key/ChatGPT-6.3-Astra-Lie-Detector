@@ -2,15 +2,16 @@ const $=s=>document.querySelector(s)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const ease=x=>1-(1-Math.max(0,Math.min(1,x)))**3
 
-export function playback(events,metrics,cloud,duration,observe,fmt){
+export function playback(events,metrics,duration,observe){
  const scope=$('#scope'), pen=scope.getContext('2d')
  const panel=$('#readout'),status=$('#status'),digit=$('#digit'),detail=$('#detail')
- const peaks=events.filter(e=>e.score!=null).sort((a,b)=>a.start-b.start)
+ let peaks=[]
  const levelMax=Math.max(.01,...(metrics?.level??[]))
  const segments=Array.from({length:36},()=>document.createElement('i'))
  $('#segments').replaceChildren(...segments)
  const microphone=metrics?.hz.some(Boolean)
  let lastMoment,previous=-1
+ const same=(a,b)=>a&&b&&a.start===b.start&&a.text===b.text
  function trace(t){
    pen.clearRect(0,0,800,180)
    if(!metrics)return
@@ -33,20 +34,22 @@ export function playback(events,metrics,cloud,duration,observe,fmt){
      pen.stroke()
    }
  }
- return function update(t,paused,locked){
+ function update(t,paused,locked,live){
    const end=t>=duration-.04
+   const summary=end&&!live
    const hit=peaks.findLast(e=>e.start<=t&&t<e.end)
    const cue=hit??events.findLast(e=>e.ai&&t>=e.start&&t<e.end)
-   const local=events.findLast(e=>!e.ai&&t>=e.start&&t<e.end)
+   const local=events.findLast(e=>!e.ai&&!e.eye&&t>=e.start&&t<e.end)
    const moment=cue??local
    if(moment!==lastMoment){
-     if(!locked)observe(moment)
+     if(!locked&&!same(moment,lastMoment))observe(moment)
      lastMoment=moment
    }
    const alert=hit?.score>75
    const color=hit?'hsl('+Math.max(0,120-hit.score*1.6)+' 100% 58%)':'#43e6b0'
    panel.style.setProperty('--signal',color)
-   panel.style.setProperty('--wash','color-mix(in srgb,'+color+' 32%, transparent)')
+   panel.style.setProperty('--wash',hit||summary?'color-mix(in srgb,'+color+' 32%, transparent)':'transparent')
+   panel.classList.toggle('idle',!hit&&!summary)
    panel.classList.toggle('critical',alert)
    document.body.classList.toggle('alert',alert)
    $('#banner').hidden=!alert
@@ -55,17 +58,19 @@ export function playback(events,metrics,cloud,duration,observe,fmt){
      trace(t)
      previous=Math.floor(t*24)
    }
-   const m=metrics?.level[Math.floor(t/metrics.interval)]
-   const amount=hit?hit.score:m==null?0:Math.round(m/levelMax*100)
+   // Без оценка за момента полето остава празно.
+   const amount=hit?hit.score:0
    const progress=alert&&!reduced.matches&&!paused?ease((t-hit.start)/Math.min(.42,(hit.end-hit.start)*.45)):1
    const display=Math.round(amount*progress)
-   status.textContent=hit?'ПОДОЗРЕНИЕ':end?'ПРЕГЛЕДЪТ ЗАВЪРШИ':local?.pause?'ПАУЗА В ЗВУКА':cue?.kind==='speech'?'РЕПЛИКА':'АУДИО СИГНАЛ'
-   digit.textContent=hit?hit.score+'%':end?String(peaks.length).padStart(2,'0'):m==null||m===0?'—':Math.round(20*Math.log10(m))+' dB'
-   detail.textContent=hit?'Оценка на Astra · не е вероятност':end?(cloud?'Оценени реплики':'Локален преглед'):metrics?'Ниво на звука · RMS / dBFS':'Няма достъпен звук'
-   if(end&&!cloud)digit.textContent=fmt(duration)
-   segments.forEach((s,i)=>s.classList.toggle('lit',!end&&i<display*.36))
+   status.textContent=hit?'ПОДОЗРЕНИЕ':summary?'ПРЕГЛЕДЪТ ЗАВЪРШИ':''
+   digit.textContent=hit?hit.score+'%':summary?String(peaks.length).padStart(2,'0'):''
+   detail.textContent=hit?'Оценка на Astra · не е вероятност':summary?'Оценени реплики':''
+   segments.forEach((s,i)=>s.classList.toggle('lit',!summary&&i<display*.36))
    $('#scope').hidden=!metrics
    $('#channelPitch').textContent=microphone?'ТОН':'ТОН —'
-   panel.classList.toggle('complete',end)
+   panel.classList.toggle('complete',summary)
  }
+ update.refresh=()=>{peaks=events.filter(e=>e.score!=null).sort((a,b)=>a.start-b.start)}
+ update.refresh()
+ return update
 }

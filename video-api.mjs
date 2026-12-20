@@ -5,20 +5,25 @@ import schema from './analysis.schema.json' with {type:'json'}
 const base='https://api.openai.com/v1'
 const privacy={credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store'}
 
-async function send(path,body,key,signal,request=fetch,{method='POST',timeout=300000}={}){
+async function open(path,body,key,signal,request,method='POST'){
   const headers={Authorization:'Bearer '+key}
   if(typeof body==='string')headers['Content-Type']='application/json'
-  const res=await request(base+path,{...privacy,method,headers,body,
-    signal:AbortSignal.any([signal,AbortSignal.timeout(timeout)])})
+  const res=await request(base+path,{...privacy,method,headers,body,signal})
   if(!res.ok){
     const messages={401:'Невалиден API ключ. Провери настройките.',403:'Ключът няма необходимите права.',
       429:'Провери лимитите и баланса в OpenAI.',413:'Клипът е твърде голям.'}
     throw Error(messages[res.status]??('Грешка от OpenAI ('+res.status+'). Провери достъпа до модела и инструмента.'))
   }
-  return res.json()
+  return res
 }
 
-// Дългият анализ върви във фонов режим. Браузърът пита за резултата, вместо да държи една отворена заявка.
+async function send(path,body,key,signal,request=fetch,{method='POST',timeout=300000}={}){
+  return (await open(path,body,key,AbortSignal.any([signal,AbortSignal.timeout(timeout)]),request,method)).json()
+}
+
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+
+// Резервен вариант, когато потокът не може да се възобнови: питане за готовия резултат.
 async function finish(response,key,signal,request){
   const pending=()=>['queued','in_progress'].includes(response.status)
   if(!pending())return response
@@ -29,7 +34,7 @@ async function finish(response,key,signal,request){
   try{
     while(pending()){
       if(Date.now()>deadline)throw Error('Анализът отне над 30 минути и е спрян. Опитай с по-кратък запис.')
-      await new Promise(resolve=>setTimeout(resolve,3000))
+      await pause(3000)
       try{
         response=await send(path,undefined,key,signal,request,{method:'GET',timeout:30000})
         misses=0
@@ -42,16 +47,90 @@ async function finish(response,key,signal,request){
   return response
 }
 
+// Анализът върви във фонов режим и пристига на части. При прекъсване потокът продължава от последното събитие.
+async function stream(body,key,signal,request,onText){
+  let id,cursor=-1
+  function handle(event){
+    if(!event.type?.startsWith('response.')||event.sequence_number<=cursor)return
+    cursor=event.sequence_number??cursor
+    if(event.response?.id){
+      if(!/^resp_[a-zA-Z0-9_-]+$/.test(event.response.id))throw Error()
+      id=event.response.id
+    }
+    if(event.type==='response.output_text.delta')onText(event.delta,event.item_id)
+    if(['response.completed','response.incomplete','response.failed'].includes(event.type))return event.response
+  }
+  async function read(path,body,method){
+    const idle=new AbortController()
+    let timer
+    const alive=ms=>{clearTimeout(timer);timer=setTimeout(()=>idle.abort(),ms)}
+    alive(id?90000:300000)
+    try{
+      const res=await open(path,body,key,AbortSignal.any([signal,idle.signal]),request,method)
+      const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer=''
+      while(true){
+        const {value,done}=await reader.read()
+        if(done)return
+        alive(90000)
+        const blocks=(buffer+value).split(/\r?\n\r?\n/)
+        buffer=blocks.pop()
+        for(const block of blocks){
+          const data=block.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).trimStart()).join('\n')
+          if(!data||data==='[DONE]')continue
+          const response=handle(JSON.parse(data))
+          if(response)return response
+        }
+      }
+    }finally{clearTimeout(timer);idle.abort()}
+  }
+  let response
+  try{response=await read('/responses',body,'POST')}catch(error){if(!id)throw error}
+  if(!id)throw Error('Връзката с OpenAI прекъсна. Опитай отново.')
+  for(let attempt=0;!response&&attempt<5;attempt++){
+    await pause(2000)
+    const before=cursor
+    response=await read('/responses/'+id+'?stream=true&starting_after='+Math.max(0,cursor),undefined,'GET').catch(()=>{})
+    if(cursor>before)attempt=0
+  }
+  return response??finish({id,status:'in_progress'},key,signal,request)
+}
+
+// Вади завършените обекти от масивите на най-горното ниво, докато JSON отговорът още пристига.
+export function jsonItems(onItem){
+  let text='',i=0,depth=0,quoted=false,escaped=false,from=0,word='',key='',item=-1
+  return chunk=>{
+    text+=chunk
+    for(;i<text.length;i++){
+      const c=text[i]
+      if(quoted){
+        if(escaped)escaped=false
+        else if(c==='\\')escaped=true
+        else if(c==='"'){quoted=false;if(depth===1)word=text.slice(from+1,i)}
+      }else if(c==='"'){quoted=true;from=i}
+      else if(c===':'&&depth===1)key=word
+      else if(c==='{'||c==='['){if(++depth===3)item=i}
+      else if(c==='}'||c===']'){
+        if(depth--===3)onItem(key,JSON.parse(text.slice(item,i+1)))
+      }
+    }
+  }
+}
+
 import {limits,videoPrompt,assessmentSchema,validAssessment} from './assessment.js'
+
+const validEvidence=(e,duration)=>['speech','visual'].includes(e.kind)&&Number.isFinite(e.start)&&Number.isFinite(e.end)&&
+  e.start>=0&&e.start<duration&&e.end>e.start&&e.end<=Math.ceil(duration)&&typeof e.text==='string'&&e.text.trim()&&e.text.length<=1000
+const validChange=({start,end,change,note},duration)=>Number.isFinite(start)&&Number.isFinite(end)&&start>=0&&end>start&&
+  start<duration&&end<=Math.ceil(duration)&&typeof note==='string'&&note.trim()&&note.length<=600&&
+  (change===null||Number.isInteger(change)&&change>=0&&change<=100)
 
 export function validateBehavior(rows,duration){
   if(!Array.isArray(rows)||!rows.length||rows.length>2*limits(duration).intervals)throw Error('Липсва времева серия за поведението.')
   let end=0
-  return rows.map(({start,end:until,change,note})=>{
-    if(!Number.isFinite(start)||!Number.isFinite(until)||start<end||until<=start||start>=duration||
-       until>Math.ceil(duration)||typeof note!=='string'||!note.trim()||note.length>600||
-       !(change===null||Number.isInteger(change)&&change>=0&&change<=100))
-      throw Error('Невалиден интервал за поведението.')
+  return rows.map(row=>{
+    const {start,end:until,change,note}=row
+    if(!validChange(row,duration)||start<end)throw Error('Невалиден интервал за поведението.')
     end=Math.min(duration,until)
     return {start,end,change,note}
   })
@@ -67,11 +146,13 @@ export function validate(result,count){
   return {visual,findings}
 }
 
-const format={...schema,required:[...schema.required,'evidence'],properties:{...schema.properties,
+// Полетата пристигат в този ред: първо репликите, после поведението.
+const format={...schema,required:[...schema.required,'evidence'],properties:{visual:schema.properties.visual,
   evidence:{type:'array',items:{type:'object',additionalProperties:false,required:['start','end','text','kind','assessment'],
-    properties:{assessment:assessmentSchema,kind:{type:'string',enum:['speech','visual']},start:{type:'number'},end:{type:'number'},text:{type:'string'}}}}}}
+    properties:{assessment:assessmentSchema,kind:{type:'string',enum:['speech','visual']},start:{type:'number'},end:{type:'number'},text:{type:'string'}}}},
+  behavior:schema.properties.behavior,findings:schema.properties.findings}}
 
-export async function analyzeVideo(bytes,key,signal,request=fetch){
+export async function analyzeVideo(bytes,key,signal,progress=()=>{},request=fetch){
   if(bytes.byteLength>512e6)throw Error('Клипът е над 512 MB.')
   const input=new Input({source:new BufferSource(bytes),formats:[MP4]})
   let duration
@@ -85,17 +166,35 @@ export async function analyzeVideo(bytes,key,signal,request=fetch){
   form.append('expires_after[anchor]','created_at')
   form.append('expires_after[seconds]','3600')
   form.append('file',new Blob([bytes],{type:'video/mp4'}),'clip.mp4')
+  progress({phase:'upload',bytes:bytes.byteLength})
   const {id}=await send('/files',form,key,signal,request,{timeout:30*60000})
   if(!/^file-[a-zA-Z0-9_-]+$/.test(id))throw Error()
   let result
+  let source,parse,live
+  function onText(delta,item){
+    if(!parse||item!==source){
+      source=item
+      live={phase:'write',evidence:[],behavior:[]}
+      parse=jsonItems((name,value)=>{
+        if(name==='evidence'&&validEvidence(value,duration)&&validAssessment(value))live.evidence.push({...value,end:Math.min(duration,value.end)})
+        else if(name==='behavior'&&validChange(value,duration))live.behavior.push({...value,end:Math.min(duration,value.end)})
+        else return
+        progress(live)
+      })
+      progress(live)
+    }
+    // Показването на части е помощно. Крайният отговор се проверява отделно.
+    try{parse(delta)}catch{parse=()=>{}}
+  }
   try{
-    const response=await finish(await send('/responses',JSON.stringify({
-      model:'gpt-6.3-astra',service_tier:'default',store:false,background:true,reasoning:{effort:'low'},max_output_tokens:50000,
+    progress({phase:'watch'})
+    const response=await stream(JSON.stringify({
+      model:'gpt-6.3-astra',service_tier:'default',store:false,background:true,stream:true,reasoning:{effort:'low'},max_output_tokens:50000,
       tools:[{type:'video_read',execution:'server'}],tool_choice:'required',max_tool_calls:max.reads,
       input:[{role:'user',content:[{type:'input_video_reference',execution:'server',file_id:id},
         {type:'input_text',text:prompt}]}],
       text:{format:{type:'json_schema',name:'video_analysis',strict:true,schema:format}}
-    }),key,signal,request),key,signal,request)
+    }),key,signal,request,onText)
     record(response,'Видео · Astra')
     if(['failed','cancelled'].includes(response.status))throw Error('Astra не завърши анализа. Опитай отново.')
     if(response.status==='incomplete')throw Error('Непълен отговор от Astra. Опитай с по-кратък откъс.')
@@ -105,9 +204,7 @@ export async function analyzeVideo(bytes,key,signal,request=fetch){
     const raw=response.output.flatMap(o=>o.content??[]).find(c=>c.type==='output_text')?.text
     if(!raw)throw Error('Astra не върна текстов анализ.')
     const data=JSON.parse(raw)
-    if(!Array.isArray(data.evidence)||data.evidence.length>2*max.evidence||data.evidence.some(e=>
-      !['speech','visual'].includes(e.kind)||!Number.isFinite(e.start)||!Number.isFinite(e.end)||e.start<0||e.start>=duration||e.end<=e.start||
-      e.end>Math.ceil(duration)||typeof e.text!=='string'||!e.text.trim()||e.text.length>1000))throw Error()
+    if(!Array.isArray(data.evidence)||data.evidence.length>2*max.evidence||data.evidence.some(e=>!validEvidence(e,duration)))throw Error()
     if(!data.evidence.every(validAssessment))throw Error('Липсва валидна оценка за реплика.')
     const checked=validate(data,data.evidence.length)
     checked.findings=checked.findings.filter(({first,second})=>first!==second&&

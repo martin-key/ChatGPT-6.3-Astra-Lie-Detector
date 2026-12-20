@@ -1,8 +1,22 @@
-import {Conversion,Output,BufferTarget,Mp4OutputFormat,Input, BlobSource, ALL_FORMATS, AudioBufferSink} from 'mediabunny'
+import {Conversion,Output,BufferTarget,Mp4OutputFormat,Input, BlobSource, ALL_FORMATS, AudioBufferSink, CanvasSink} from 'mediabunny'
 
 export async function clipDuration(file) {
   const input = new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   try { return await input.computeDuration() } finally { input.dispose() }
+}
+
+// Кадри през равни интервали директно от файла, независимо от възпроизвеждането.
+export async function* frames(file,duration,step,width,height) {
+  const input = new Input({source:new BlobSource(file),formats:ALL_FORMATS})
+  try {
+    const track = await input.getPrimaryVideoTrack()
+    if (!track || !await track.canDecode()) return
+    const times = function*() { for(let i=0;i*step<duration;i++) yield i*step }
+    let i = 0
+    for await (const frame of new CanvasSink(track,{width,height,fit:'fill',poolSize:3}).canvasesAtTimestamps(times())) {
+      yield {time:i++*step,canvas:frame?.canvas}
+    }
+  } finally { input.dispose() }
 }
 
 export async function clipAudio(file, duration) {
@@ -30,7 +44,7 @@ export async function clipAudio(file, duration) {
 // OpenAI Files приема до 512 MB. При зададения битрейт това са около 50 минути.
 const maxSeconds=3000
 
-export async function makeClip(file,video,duration,status) {
+export async function makeClip(file,video,duration,progress) {
   if(duration>maxSeconds)throw Error('Записът е над 50 минути и надхвърля лимита на OpenAI за файл. Раздели го на части.')
   const input=new Input({source:new BlobSource(file),formats:ALL_FORMATS})
   try {
@@ -44,7 +58,7 @@ export async function makeClip(file,video,duration,status) {
       audio:{codec:'aac',sampleRate:48000,numberOfChannels:1,bitrate:96000}
     })
     if(!conversion.isValid || conversion.discardedTracks.length)throw Error('Браузърът не може да кодира този запис. Опитай в Google Chrome.')
-    conversion.onProgress=p=>status.textContent='Подготовка на MP4 · '+Math.round(p*100)+'%'
+    conversion.onProgress=progress
     await conversion.execute()
     return new Blob([target.buffer],{type:'video/mp4'})
   } finally { input.dispose() }

@@ -27,6 +27,7 @@
 <p id="legalNote">Хоби проект с демонстрационна цел. Не може да установи дали някой лъже. <a href="/terms.html" target="_blank" rel="noopener">Условия за ползване</a></p>
 </section>
 <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+<div id="progress" hidden><div><b id="phase" role="status"></b><span id="phaseDetail"></span><span id="elapsed"></span><button id="retry" hidden>Опитай отново</button></div><div id="bar" role="progressbar" aria-label="Напредък на анализа" aria-valuemin="0" aria-valuemax="100"><i></i></div></div>
 <section id="desk" hidden>
 <div id="screen"><video playsinline></video><canvas id="landmarks" hidden></canvas><button id="points" hidden aria-pressed="false">Контури</button><div id="modeLabel"></div><div id="banner" hidden>ЗА ПРОВЕРКА</div><span id="caption"></span><time></time></div>
 <div id="preview"><h2 id="videoTitle"></h2><p></p><div id="options" hidden>
@@ -39,7 +40,7 @@
 <div id="readout"><div id="status"></div><div id="digit">—</div><div id="segments"></div><div id="detail"></div></div>
 <div id="traces"><div>ЗВУК<br><span id="channelPitch">ТОН</span><br>ТИШИНА</div><canvas width="800" height="180" id="scope"></canvas></div></div>
 <div id="stats" hidden><div>Глас<strong></strong></div><div>Пауза<strong></strong></div><div>Мигания<strong></strong></div></div>
-<article hidden><div id="label"></div><p></p><button id="repeat"><i data-lucide="rotate-ccw"></i>Повтори момента</button></article>
+<article hidden><div id="label"></div><p></p><p id="movement" hidden><b>Глава и жестове</b><span></span></p><button id="repeat"><i data-lucide="rotate-ccw"></i>Повтори момента</button></article>
 <section id="timeline" hidden><div class="controls"><button id="play" aria-label="Старт / пауза">▶</button><button id="restart" aria-label="Отначало"><i data-lucide="skip-back"></i></button><span id="clock"></span><label for="sub">+ Субтитри .vtt</label><input id="sub" hidden type="file" accept=".vtt"></div>
 <div id="claims" hidden>
 <div>Промяна в поведението<br><b id="behaviorNow">—</b></div><div id="behaviorGraph" class="graph"></div>

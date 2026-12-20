@@ -84,3 +84,19 @@ export function repetitions(cues){
   return [...entries].filter(([,items])=>items.length>1)
     .sort((a,b)=>b[1].length-a[1].length).slice(0,3)
 }
+
+// Отвореност на очите спрямо обичайната за същия човек. По-дългите спускания са поглед надолу, не мигане.
+export function blinkDetector(onBlink){
+  let recent=[],open=false,from=null
+  return (time,ratio)=>{
+    if(ratio==null){open=false;from=null;return}
+    recent.push(ratio)
+    if(recent.length>250)recent.shift()
+    if(recent.length<15)return
+    const usual=[...recent].sort((a,b)=>a-b)[Math.floor(recent.length*.75)]
+    if(ratio>usual*.68){
+      if(from!==null&&time-from<=.5)onBlink(from,time)
+      open=true;from=null
+    }else if(open&&ratio<usual*.55){from=time;open=false}
+  }
+}

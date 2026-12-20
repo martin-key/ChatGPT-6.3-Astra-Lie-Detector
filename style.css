@@ -230,7 +230,7 @@ body:not(.studio) #instrument,body:not(.studio) #modeLabel{display:none}
 #timeline:has(#claims:not([hidden])){overflow:auto}
 #timeline:has(#claims:not([hidden])) #plot{height:38px}
 @media(min-width:801px) and (max-height:960px){
-.studio:not(.show,.simulation) #desk:has(#claims:not([hidden])){grid-template-rows:minmax(220px,calc(100dvh - 670px)) 62px 132px 318px;gap:10px;margin:10px 24px}
+.studio:not(.show,.simulation) #desk:has(#claims:not([hidden])){grid-template-rows:minmax(220px,calc(100dvh - 684px)) 62px 146px 318px;gap:10px;margin:10px 24px}
 .studio:not(.simulation) #plot{height:45px}
 .studio:not(.simulation) article{padding:10px 16px}
 }
@@ -305,3 +305,25 @@ header,.studio header{padding:10px 12px;gap:6px;height:auto;min-height:70px;flex
 .legal strong{font:inherit;font-weight:700;color:white}
 .legal .key{margin-top:24px;padding:20px 24px;background:#0e1b30;border:1px solid #35527a;border-radius:12px}
 .legal .key h2{margin-top:0}
+#readout.idle>*{visibility:hidden}
+#progress{margin:14px 32px 0;padding:12px 16px;background:#0b1526;border:1px solid #24507e;border-radius:12px}
+.studio #progress{margin:10px 24px 0}
+#progress>div:first-child{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:24px;font-size:14px}
+#phase{padding:0;color:white}
+#phaseDetail{color:var(--muted)}
+#elapsed{margin-left:auto;font:13px 'IBM Plex Mono',monospace;color:#8dcfff}
+#retry{min-height:36px;background:#102743;border-color:#205486;color:#66baff}
+#bar{height:5px;margin-top:10px;border-radius:3px;background:#1b2d47;overflow:hidden}
+#bar i{display:block;height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#1d9cff,#43e6b0);transition:width .4s}
+#bar.indeterminate i{width:30%;animation:working 1.5s ease-in-out infinite}
+#progress.failed{border-color:#ff586f99}#progress.failed #phase{color:#ff9aa7}#progress.failed :is(#bar,#elapsed){display:none}
+@keyframes working{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+@media(prefers-reduced-motion:reduce){#bar.indeterminate i{width:100%;animation:none;opacity:.5}}
+@media(max-width:800px){#progress,.studio #progress{margin:12px 12px 0}}
+article{position:relative}
+article #label{padding-right:180px;min-height:32px;display:flex;align-items:center}
+article #repeat{position:absolute;top:8px;right:12px;min-height:32px;padding:0 12px;font-size:13px}
+#movement{color:#c3d0e2;font-size:14px}
+#movement b{padding:0 8px 0 0;color:#86caff;font-weight:650}
+.marker.eye{width:6px;height:6px;opacity:.75}
+article #movement{line-height:20px;height:40px;margin-bottom:0}
