@@ -1,6 +1,6 @@
-<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><link rel="icon" href="/astra.svg"><title>Astra Lie Detector by encorp.ai</title>
+<!doctype html><html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.openai.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; media-src 'self' blob:; img-src 'self' blob: data:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'"><link rel="icon" href="/astra.svg"><title>Astra Lie Detector</title>
 <link rel="stylesheet" href="/style.css">
-</head><body><header><div class="brand"><img src="/astra.svg" width="46" alt=""><div>Astra Lie Detector<a href="https://encorp.ai" target="_blank" rel="noopener noreferrer">by <img src="/encorp.svg" alt="encorp.ai"></a></div></div>
+</head><body><header><div class="brand"><img src="/astra.svg" width="46" alt=""><div>Astra Lie Detector</div></div>
 <details id="cost" hidden><summary></summary><section></section></details><span id="filename"></span>
 <button id="clearCache" title="Изчисти кеша на анализите"><i data-lucide="database"></i>Изчисти кеша</button>
 <button id="openSettings" aria-label="Настройки за API ключа"><i data-lucide="key-round"></i><span id="keyState">API ключ</span></button>
@@ -24,6 +24,7 @@
 <small>или пусни файл тук · MP4, MOV, WebM · до 5 GB</small>
 <button id="demo">▶ Виж демо · 12 сек. без ключ</button></div></div>
 <p id="privacy"><i data-lucide="shield-check"></i><span>Видео към OpenAI само при платен анализ · Отчетите се кешират в браузъра.</span></p>
+<p id="legalNote">Хоби проект с демонстрационна цел. Не може да установи дали някой лъже. <a href="/terms.html" target="_blank" rel="noopener">Условия за ползване</a></p>
 </section>
 <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm" hidden>
 <section id="desk" hidden>
@@ -31,8 +32,8 @@
 <div id="preview"><h2 id="videoTitle"></h2><p></p><div id="options" hidden>
 <p>Ще изпратиш целия запис със звук директно до OpenAI. Анализът с GPT-6.3 Astra се таксува отделно от ChatGPT.</p>
 <div class="hint"><button type="button" aria-describedby="priceTip">Колко струва? <i data-lucide="info"></i></button><span role="tooltip" id="priceTip">Приблизително 20 цента (USD) на минута видео. Точната сума зависи от записа и се таксува от OpenAI.</span></div>
-<p>Astra проверява критично твърденията и отделно проследява промени в гласа, мимиката и жестовете. Двата индекса са субективни. Външното търсене се включва отделно за избрана реплика.</p>
-<p>Проверявай само записи, които имаш право да споделяш. Противоречието не доказва лъжа.</p></div>
+<p>Astra проверява критично твърденията и отделно проследява промени в гласа, мимиката и жестовете. Двата индекса са субективни. Външното търсене се включва отделно за избрана реплика.</p></div>
+<label id="consent"><input type="checkbox" id="agree"><span>Навършил/а съм 18 години, имам право да споделям записите, които качвам, и приемам <a href="/terms.html" target="_blank" rel="noopener">условията за ползване</a>. Разбирам, че резултатът не доказва лъжа.</span></label>
 <button class="primary" id="start">Анализирай</button><button id="back">Избери друго видео</button><p role="status" id="step"></p></div>
 <div id="instrument"><div id="face" hidden><span class="eyebrow">FACE MESH</span><canvas width="800" height="620"></canvas><span id="missing"></span></div>
 <div id="readout"><div id="status"></div><div id="digit">—</div><div id="segments"></div><div id="detail"></div></div>

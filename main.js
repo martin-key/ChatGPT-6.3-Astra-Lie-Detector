@@ -47,6 +47,7 @@ function load(f){
  if(demo){
    document.body.classList.add('simulation')
    $('#options').hidden=true
+   $('#consent').hidden=true
    $('#videoTitle').textContent='Подготовка на демонстрацията…'
    start.hidden=true
    start.click()
@@ -121,7 +122,21 @@ function readSubtitles(file){
 
 let FACEMESH_CONTOURS,FACEMESH_TESSELATION,FACEMESH_LEFT_EYE,FACEMESH_RIGHT_EYE
 let updateChart,updatePlayback,measured=false,faceInput
+// Смени версията при съществена промяна в terms.html, за да се поиска ново съгласие.
+const termsVersion='1.0',termsKey='astra.terms'
+const agree=$('#agree')
+try{agree.checked=JSON.parse(localStorage.getItem(termsKey))?.version===termsVersion}catch{}
+agree.onchange=()=>{
+ try{
+   if(agree.checked)localStorage.setItem(termsKey,JSON.stringify({version:termsVersion,acceptedAt:new Date().toISOString()}))
+   else localStorage.removeItem(termsKey)
+ }catch{}
+}
 start.onclick=async()=>{
+ if(!demo&&!agree.checked){
+   step.textContent='Приеми условията за ползване, за да продължиш.'
+   return agree.focus()
+ }
  if(!demo&&!cached&&!currentKey())return configureKey()
  start.disabled=true
  let decoded
