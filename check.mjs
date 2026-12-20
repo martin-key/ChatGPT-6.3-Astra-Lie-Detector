@@ -1,0 +1,30 @@
+import {chromium} from 'playwright'
+const b=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader']})
+let p=await b.newPage({viewport:{width:1440,height:900}})
+p.setDefaultTimeout(7500)
+p.on('pageerror',console.log)
+await p.goto('http://localhost:5173')
+await p.click('#astra')
+await p.waitForFunction(()=>document.querySelector('#privacy').textContent.includes('ключ'))
+console.log(await p.innerText('#privacy'))
+await p.setInputFiles('#file','fixtures/test.webm')
+await p.click('#start')
+await p.waitForSelector('.marker')
+await p.setInputFiles('#sub','fixtures/test.vtt')
+await p.waitForTimeout(900)
+for(let [width,height] of [[1440,900],[1920,1080],[390,844]]){
+await p.setViewportSize({width,height})
+if(width===1920)await p.click('#full')
+console.log(await p.evaluate(()=>[document.body.scrollWidth,document.body.scrollHeight,caption.offsetHeight,missing.textContent,document.querySelector('article p').textContent]))
+await p.keyboard.press('Escape')
+}
+await p.click('.marker')
+await p.waitForTimeout(400)
+await p.click('#play')
+await p.click('#rail',{position:{x:10,y:15}})
+for(let i=0;i<2;i++){
+await p.click('#repeat')
+await p.waitForTimeout(2850)
+console.log(await p.innerText('time'),await p.evaluate(()=>document.querySelector('video').paused))
+}
+await b.close()
