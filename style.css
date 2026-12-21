@@ -335,3 +335,125 @@ article #movement{line-height:20px;height:40px;margin-bottom:0}
 #lang{min-width:44px;justify-content:center;font-weight:700;letter-spacing:.5px}
 :lang(en) .simulation #modeLabel:after{content:' · DEMO'}
 :lang(en) .simulation #detail:after{content:'Demo · simulated data'}
+
+/* Студио: жив контур, сияние и анимации, оцветени от текущия сигнал. */
+@property --spin{syntax:'<angle>';inherits:false;initial-value:0deg}
+body{--violet:#8b5cf6}
+.studio :is(#screen,#instrument){
+ --edge:conic-gradient(from var(--spin),#1d9cff26 0 55%,var(--signal) 70%,var(--violet) 79%,#1d9cff26 92%);
+ border:1.5px solid transparent;animation:orbit 9s linear infinite}
+.studio #screen{background:linear-gradient(#050b16,#050b16) padding-box,var(--edge) border-box}
+.studio #instrument{background:radial-gradient(ellipse at 72% 26%,var(--wash),transparent 62%) padding-box,radial-gradient(ellipse at 0 100%,#8b5cf614,transparent 55%) padding-box,linear-gradient(160deg,#0c1730,#08101e) padding-box,var(--edge) border-box}
+.studio.alert :is(#screen,#instrument){border-color:transparent;animation-duration:2.6s;box-shadow:0 0 34px color-mix(in srgb,var(--signal) 22%,transparent)}
+@keyframes orbit{to{--spin:360deg}}
+
+/* Остатъчно сияние зад панелите. */
+body.studio:before{content:'';position:fixed;inset:-15%;z-index:-1;pointer-events:none;
+ background:radial-gradient(38% 32% at 18% 28%,#1d9cff24,transparent 70%),radial-gradient(34% 30% at 82% 72%,#8b5cf61f,transparent 70%),radial-gradient(30% 26% at 62% 8%,color-mix(in srgb,var(--signal) 14%,transparent),transparent 70%);
+ animation:drift 28s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate(4%,-3%) rotate(6deg) scale(1.06)}}
+.studio :is(#stats,article,#timeline,#progress){background:linear-gradient(150deg,#0e1a33e6,#0a1220e6 55%,#0d1226e6);backdrop-filter:blur(6px)}
+.studio #stats strong{background:linear-gradient(90deg,#fff,#9fd4ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* Процентът: градиентен текст със сияние в цвета на сигнала. */
+#digit{background:linear-gradient(175deg,#fff 8%,var(--signal) 78%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 26px color-mix(in srgb,var(--signal) 45%,transparent))}
+
+/* Скалата: всеки светнат сегмент показва мястото си между спокойно и тревожно. */
+#readout #segments i.lit,#readout.critical #segments i.lit{background:linear-gradient(90deg,#43e6b0,#ffc365 50%,#ff375f);background-size:3600% 100%;background-position:calc(var(--i)/35*100%) 0;box-shadow:0 0 10px color-mix(in srgb,var(--signal) 55%,transparent)}
+#segments i{border-radius:2px}
+
+/* Без оценка: сонар, който показва, че Astra следи записа. */
+#readout{position:relative;isolation:isolate}
+#readout.idle:before,#readout.idle:after{content:'';position:absolute;left:50%;top:50%;translate:-50% -50%;border-radius:50%;pointer-events:none;z-index:-1}
+#readout.idle:before{height:min(82%,170px);aspect-ratio:1;
+ background:conic-gradient(from var(--spin),transparent 0 70%,#1d9cff38 88%,#43e6b0b0 100%),repeating-radial-gradient(circle,transparent 0 17.5%,#1d9cff30 18% 18.6%);
+ -webkit-mask:radial-gradient(circle,#000 69%,transparent 70%);mask:radial-gradient(circle,#000 69%,transparent 70%);animation:orbit 3.6s linear infinite}
+#readout.idle:after{width:8px;height:8px;background:#43e6b0;box-shadow:0 0 14px #43e6b0,0 0 0 6px #43e6b018;animation:ping 1.8s ease-out infinite}
+@keyframes ping{50%{box-shadow:0 0 18px #43e6b0,0 0 0 16px #43e6b000}}
+
+/* Лицевата мрежа: сканираща линия. */
+.studio #face:before{content:'';position:absolute;inset:0;pointer-events:none;z-index:1;
+ background:linear-gradient(180deg,transparent 0 44%,color-mix(in srgb,var(--signal) 26%,transparent) 49.5%,color-mix(in srgb,var(--signal) 70%,transparent) 50%,transparent 50.5%);background-size:100% 240%;animation:scan 3.4s linear infinite}
+@keyframes scan{from{background-position:0 100%}to{background-position:0 -140%}}
+
+/* Подозрение: бавен пулс на числото и рамката. */
+.critical #digit{animation:beat 1.3s ease-in-out infinite}
+@keyframes beat{50%{filter:drop-shadow(0 0 40px color-mix(in srgb,var(--signal) 80%,transparent));transform:scale(1.025)}}
+#digit{transform-origin:left center}
+
+@media(prefers-reduced-motion:reduce){
+ .studio :is(#screen,#instrument),body.studio:before,#readout.idle:before,#readout.idle:after,.studio #face:before,.critical #digit{animation:none}
+ .studio #face:before{display:none}
+}
+@media(max-width:800px){#readout.idle{min-height:120px}}
+
+/* Обработка: над видеото, докато не пристигне първият сегмент. */
+#processing{position:absolute;inset:0;z-index:2;display:grid;place-content:center;justify-items:center;gap:10px;pointer-events:none;text-align:center;
+ background:radial-gradient(circle at 50% 50%,#050b16b8,#050b1666 55%,transparent 80%)}
+#processing[hidden]{display:none}
+#processing i{width:64px;aspect-ratio:1;border-radius:50%;margin-bottom:6px;
+ background:conic-gradient(from var(--spin),transparent 0 35%,#1d9cff 65%,#8b5cf6 85%,#43e6b0);
+ -webkit-mask:radial-gradient(circle,transparent 58%,#000 60%);mask:radial-gradient(circle,transparent 58%,#000 60%);
+ filter:drop-shadow(0 0 14px #1d9cff88);animation:orbit 1.4s linear infinite}
+#processing b{font:800 clamp(30px,4vw,56px)/1 'Inter Variable';letter-spacing:-.04em;
+ background:linear-gradient(90deg,#9fd4ff,#fff 25%,#8b5cf6 50%,#43e6b0 75%,#9fd4ff);background-size:200% 100%;
+ -webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 2.6s linear infinite}
+#processing span{color:#c3d0e2;font-size:14px}
+@keyframes shimmer{to{background-position:-200% 0}}
+@media(prefers-reduced-motion:reduce){#processing :is(i,b){animation:none}}
+
+/* Управление върху видеото. */
+#bigPlay,#videoBar,#points,#modeLabel,#banner,#screen time{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+#bigPlay{position:absolute;left:50%;top:50%;translate:-50% -50%;z-index:3;width:84px;height:84px;padding:0;border-radius:50%;justify-content:center;color:white;
+ border:1px solid #ffffff38;background:radial-gradient(circle at 30% 25%,#ffffff40,transparent 45%),linear-gradient(140deg,#1d9cffd9,#8b5cf6d9 70%,#43e6b0d9);
+ box-shadow:0 10px 40px #1d9cff55,0 0 0 10px #1d9cff14;opacity:0;scale:.85;pointer-events:none;transition:opacity .2s,scale .2s}
+#bigPlay svg{width:34px;height:34px;margin-left:5px;fill:white}
+.studio #screen.paused #bigPlay{opacity:1;scale:1;pointer-events:auto}
+#bigPlay:hover{box-shadow:0 12px 50px #8b5cf677,0 0 0 14px #8b5cf61a}
+#processing:not([hidden])~#bigPlay,.simulation #bigPlay{display:none}
+#videoBar{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:4px;padding:5px 12px 5px 5px;border-radius:999px;
+ background:linear-gradient(120deg,#0b1730d9,#140f30d9);border:1px solid #ffffff1f;box-shadow:0 8px 30px #0008;transition:opacity .25s}
+body:not(.studio) #videoBar,body:not(.studio) #bigPlay{display:none}
+#videoBar button{width:36px;height:36px;min-height:0;padding:0;justify-content:center;border:0;border-radius:50%;background:transparent;color:white}
+#videoBar button:hover,#videoBar button:focus-visible{background:#ffffff1c}
+#videoBar svg{width:19px;height:19px}
+#videoPlay{background:linear-gradient(140deg,#1d9cff,#8b5cf6)!important}
+#videoPlay svg{fill:white}
+#screen:not(.paused) .whenPaused,#screen.paused .whenPlaying,#screen.muted .whenLoud,#screen:not(.muted) .whenMuted{display:none}
+#volume{-webkit-appearance:none;appearance:none;width:92px;height:18px;margin:0 0 0 4px;background:transparent;cursor:pointer;--level:100%}
+#volume::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#43e6b0,#1d9cff var(--level),#ffffff2e var(--level))}
+#volume::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(90deg,#43e6b0,#1d9cff var(--level),#ffffff2e var(--level))}
+#volume::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:white;box-shadow:0 0 0 4px #1d9cff44,0 0 12px #1d9cff}
+#volume::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:white;box-shadow:0 0 0 4px #1d9cff44,0 0 12px #1d9cff}
+#volume:focus-visible{outline:2px solid #66baff;outline-offset:2px;border-radius:4px}
+@media(hover:hover){.studio #screen:not(.paused):not(:hover):not(:focus-within) #videoBar{opacity:0}}
+@media(max-width:800px){#volume{width:64px}#bigPlay{width:64px;height:64px}#bigPlay svg{width:26px;height:26px}}
+#screen video{cursor:pointer}
+
+/* Стъклени етикети върху видеото. */
+#modeLabel,#banner,#points,#screen time{background:linear-gradient(120deg,#0b1730c7,#140f30c7);border:1px solid #ffffff1f;border-radius:999px}
+#modeLabel,#banner{padding:7px 14px}
+#banner{background:linear-gradient(120deg,#ff375fe0,#ff7a59e0);color:white;border-color:#ffffff40;box-shadow:0 6px 24px #ff375f55}
+#points{border-radius:999px;padding:0 14px}
+#points[aria-pressed=true]{background:linear-gradient(120deg,#0f2a2ad9,#0b1730d9)}
+#screen time{padding:5px 12px}
+#screen:before{content:'';position:absolute;inset:auto 0 0;height:110px;pointer-events:none;background:linear-gradient(transparent,#02060ea6);z-index:1}
+#caption{z-index:2;background:linear-gradient(120deg,#030811d9,#0d0a22d9);border:1px solid #ffffff14;border-radius:12px;padding:6px 14px}
+#screen time{z-index:3}
+
+/* Карта с основанието: акцент в цвета на сигнала. */
+.studio article:before{content:'';position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(var(--signal),var(--violet));box-shadow:0 0 14px color-mix(in srgb,var(--signal) 60%,transparent)}
+#repeat{border-radius:999px;background:linear-gradient(120deg,#102743,#1a1440);border-color:#2b4a7a}
+
+/* Показания: градиентни разделители. */
+.studio #stats{position:relative}
+.studio #stats>div{flex:1;text-align:center;position:relative}
+.studio #stats>div+div:before{content:'';position:absolute;left:0;top:18%;bottom:18%;width:1px;background:linear-gradient(transparent,#3b6ea5,transparent)}
+
+/* Времева линия и бутони. */
+#play{background:linear-gradient(140deg,#1d9cff,#8b5cf6);color:white;border:0;border-radius:12px;box-shadow:0 6px 20px #1d9cff44}
+#lang{border:1px solid #2b4a7a;border-radius:999px;background:linear-gradient(120deg,#0f1f3a,#17122f);color:#cfe6ff}
+.tools button,#openSettings{border-radius:999px}
+.tools button:hover,#openSettings:hover,#lang:hover{box-shadow:0 0 0 1px #4f8fd0,0 6px 22px #1d9cff33}
+#landmarks{pointer-events:none}
+@media(max-width:800px){.studio #caption{bottom:62px;font-size:13px}#screen time{font-size:12px;padding:4px 9px}}

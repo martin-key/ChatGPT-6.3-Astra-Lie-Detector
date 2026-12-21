@@ -9,9 +9,11 @@ import {chart} from './evidence.js'
 import {analyzeVideo} from './video-api.mjs'
 import '@fontsource-variable/inter'
 import '@fontsource/ibm-plex-mono/latin-400.css'
-import {createIcons,Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack} from 'lucide'
+// Кирилицата в моноширокия шрифт, иначе етикетите падат към сериф.
+import '@fontsource/ibm-plex-mono/cyrillic-400.css'
+import {createIcons,Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack,Play,Pause,Volume2,VolumeX} from 'lucide'
 localize()
-createIcons({icons:{Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack}})
+createIcons({icons:{Info,Database,KeyRound,Upload,ShieldCheck,Plus,Maximize,RotateCcw,SkipBack,Play,Pause,Volume2,VolumeX}})
 const langButton=document.querySelector('#lang')
 langButton.textContent=lang==='en'?'БГ':'EN'
 langButton.lang=lang==='en'?'bg':'en'
@@ -179,7 +181,10 @@ function clearSegments(){
  for(const e of events)if(e.ai)e.node?.remove()
  events.splice(0,events.length,...events.filter(e=>!e.ai))
  moments=[];changes=[]
+ processing()
 }
+// Докато не пристигне първият сегмент, видеото показва „Обработка“.
+function processing(){$('#processing').hidden=!(analyzing&&!moments.length)}
 function addSegments(nextMoments,nextChanges){
  graphs??=chart(d,watch,fmt)
  moments.push(...nextMoments);changes.push(...nextChanges)
@@ -189,6 +194,7 @@ function addSegments(nextMoments,nextChanges){
  graphs.set(moments,changes)
  updatePlayback?.refresh()
  last=-1
+ processing()
 }
 function onProgress(p){
  if(p.phase==='upload')return working(tr('Изпращане към OpenAI','Sending to OpenAI'),(p.bytes/1e6).toFixed(1)+' MB')
@@ -262,7 +268,7 @@ start.onclick=async()=>{
        $('#retry').hidden=false
      }else step.textContent=text
      return
-   }finally{$('#clearCache').disabled=false;analyzing=false;last=-1}
+   }finally{$('#clearCache').disabled=false;analyzing=false;last=-1;processing()}
  if(!studio)step.textContent=tr('Зареждане на лицевата мрежа…','Loading the face mesh…')
  stopWorking()
  await (studio??=openStudio())
@@ -342,7 +348,13 @@ rail.onpointermove=e=>{
 rail.onpointerleave=()=>tip.hidden=true
 $('#full').onclick=()=>{document.body.classList.add('show');document.documentElement.requestFullscreen?.().catch(()=>{})}
 document.onfullscreenchange=()=>{if(!document.fullscreenElement)document.body.classList.remove('show')}
-document.onkeydown=e=>{if(e.key==='Escape')document.body.classList.remove('show')}
+document.onkeydown=e=>{
+ if(e.key==='Escape')document.body.classList.remove('show')
+ // Интервал спира и пуска, M изключва звука, когато фокусът не е в поле или бутон.
+ if(desk.hidden||e.target.closest('input,textarea,button,select,dialog,a')||e.ctrlKey||e.metaKey||e.altKey)return
+ if(e.key===' '||e.key==='k'){e.preventDefault();play.onclick()}
+ if(e.key==='m')$('#mute').click()
+}
 $('#sub').onchange=async e=>{
  if(!e.target.files.length)return
  try{cues=await readSubtitles(e.target.files[0]);last=-1}catch(error){alert(error.message)}
@@ -467,7 +479,26 @@ function tick(){
  }
  if(model)track();else mesh()
 }
-v.onpause=v.onplay=()=>last=-1
+// Бутоните върху видеото.
+const screen=$('#screen'),volume=$('#volume'),mute=$('#mute')
+function videoState(){
+ screen.classList.toggle('paused',v.paused)
+ const quiet=v.muted||v.volume===0
+ screen.classList.toggle('muted',quiet)
+ mute.setAttribute('aria-pressed',String(quiet))
+ volume.value=quiet?0:v.volume
+ volume.style.setProperty('--level',volume.value*100+'%')
+}
+v.onpause=v.onplay=()=>{last=-1;videoState()}
+v.onvolumechange=videoState
+$('#bigPlay').onclick=$('#videoPlay').onclick=()=>play.onclick()
+v.onclick=()=>play.onclick()
+mute.onclick=()=>{
+ if(v.muted||v.volume===0){v.muted=false;if(v.volume===0)v.volume=.6}
+ else v.muted=true
+}
+volume.oninput=()=>{v.volume=Number(volume.value);v.muted=v.volume===0}
+videoState()
 let toggle=document.createElement('button')
 toggle.textContent=tr('Лицева мрежа и сигнали','Face mesh and signals');toggle.className='toggle';desk.append(toggle)
 toggle.onclick=()=>desk.classList.toggle('expanded')

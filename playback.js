@@ -8,7 +8,8 @@ export function playback(events,metrics,duration,observe){
  const panel=$('#readout'),status=$('#status'),digit=$('#digit'),detail=$('#detail')
  let peaks=[]
  const levelMax=Math.max(.01,...(metrics?.level??[]))
- const segments=Array.from({length:36},()=>document.createElement('i'))
+ // Всеки сегмент взима своя цвят от общия градиент: от спокойно към тревожно.
+ const segments=Array.from({length:36},(_,i)=>{const s=document.createElement('i');s.style.setProperty('--i',i);return s})
  $('#segments').replaceChildren(...segments)
  const microphone=metrics?.hz.some(Boolean)
  let lastMoment,previous=-1
